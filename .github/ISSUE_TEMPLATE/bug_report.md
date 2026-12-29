@@ -23,11 +23,12 @@ Actual: <!-- What happened instead -->
 
 ### Environment
 
-px0 version: <!-- run `px0 -version` -->
+Javelin version: <!-- run `px0 -version` -->
 OS: <!-- e.g. Ubuntu 24.04 / macOS Sonoma / Windows 11 -->
-Browser: <!-- e.g. Chrome 128 / Firefox 130 -->
+Mac app or browser: <!-- e.g. Mac app / Chrome 128 -->
+Java build tool: <!-- Maven or Gradle and its version, if it matters -->
 Workspace size / primary language: <!-- e.g. ~4k files, Go -->
-Repository: <!-- Link to Repo or codebase which you loaded in px0 -->
+Repository: <!-- Link to Repo or codebase which you loaded in Javelin -->
 
 ### Logs & Errors
 

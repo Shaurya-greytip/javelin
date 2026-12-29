@@ -19,18 +19,20 @@ This document outlines the testing architecture, benchmark methodology, coverage
 
 All 11 packages in `px0` achieve **100% Package Test and Benchmark Coverage**:
 
+Coverage below is from `go test -short -cover ./...` on macOS, December 2026. Overall it is 53% of statements.
+
 | Package | Statement Coverage | Test Files | Primary Focus & Capabilities Tested |
 | :--- | :--- | :--- | :--- |
-| **`px0` (root core)** | **>62%** (54% short) | 7 test files | HTTP server routing, Git porcelain/diff parsing, LSP client, multi-repo workbench, forge providers (GitHub, GitLab, Gitea, Bitbucket), chat threads, AI agent harnesses. |
+| **`px0` (root core)** | **49.6%** (short) | 9 test files | Java support, app runner, services, HTTP server routing, Git porcelain/diff parsing, LSP client, multi-repo workbench, forge providers (GitHub, GitLab, Gitea, Bitbucket), chat threads, AI agent harnesses. |
 | **`internal/fuzzy`** | **100.0%** | `fuzzy_test.go` | Two-pass bounded fuzzy path finder, score calculation, min-heap top-K pruning (`worseResult`, `siftDownResult`), boundary detection. |
 | **`internal/symbols`**| **100.0%** | `symbols_test.go`| Multi-language outline parser (Go, Python, JS/TS, Rust, C/C++, Java, Ruby, Shell, PHP, Lua, Zig, Elixir, Markdown), symbol regex trees, indent calculation. |
 | **`internal/table`**  | **100.0%** | `table_test.go`  | CSV/TSV table rendering, ragged rows, quoted cell line wrapping, delimiter sniffing (`SniffDelim`). |
-| **`internal/render`** | **80.9%** | `render_test.go` | Chroma syntax highlighting, windowed viewport lexing, unified diff coloration, GitHub-Flavored Markdown transformation. |
+| **`internal/render`** | **79.3%** | `render_test.go` | Chroma syntax highlighting, windowed viewport lexing, unified diff coloration, GitHub-Flavored Markdown transformation. |
 | **`internal/ignore`** | **98.4%** | `ignore_test.go` | Gitignore pattern compilation, fast-path segment shortcuts matching regex references, directory-only rule filtering. |
 | **`internal/telemetry`** | **87.4%** | `telemetry_test.go` | PostHog telemetry event dispatch, session lifecycle, anonymous device ID management, file bucket categorization. |
 | **`internal/settings`**| **67.0%** | `settings_test.go`| Persistent settings schema, atomic file saving, deep map merging, raw JSON round-trip validation. |
-| **`internal/ui`**     | **66.9%** | `ui_test.go`      | ANSI color painting, TTY detection, spinner animation, status headers, byte/duration formatting helpers. |
-| **`internal/metrics`**| **63.4%** | `metrics_test.go` | Process resident set size (RSS), peak memory tracking, CPU usage sampling across platforms. |
+| **`internal/ui`**     | **67.6%** | `ui_test.go`      | ANSI color painting, TTY detection, spinner animation, status headers, byte/duration formatting helpers. |
+| **`internal/metrics`**| **53.6%** | `metrics_test.go` | Process resident set size (RSS), peak memory tracking, CPU usage sampling across platforms. |
 | **`internal/update`** | **58.9%** | `update_test.go`  | Version semver comparison, GitHub release manifest fetching, SHA256 checksum verification, atomic binary replacement. |
 
 > [!NOTE]
@@ -41,7 +43,7 @@ All 11 packages in `px0` achieve **100% Package Test and Benchmark Coverage**:
 
 ## 3. Micro-Benchmarks & Allocation Profiles
 
-px0 includes **over 80 micro-benchmarks** executing across all packages to catch performance regressions and allocation bloat:
+Javelin includes **54 micro-benchmark functions** across all packages to catch performance regressions and allocation bloat:
 
 ```bash
 # Run all micro-benchmarks across every package
@@ -66,6 +68,8 @@ Several core algorithms are tested to guarantee zero heap allocations (`0 B/op`,
 
 [`scripts/test-bench.sh`](../../scripts/test-bench.sh) is the primary programmatic utility for measuring tests, statement coverage, and micro-benchmarks.
 
+The script needs bash 4 or newer. macOS ships 3.2, so install one with `brew install bash`, or run `go test -cover ./...`.
+
 ### CLI Options
 
 | Flag | Description | Typical Use Case |
@@ -89,7 +93,7 @@ make test-short   # Standard short unit test pass
 
 ### Programmatic JSON Output Schema
 
-When `--json <file>` (or `--json -`) is supplied, the runner produces structured data:
+When `--json <file>` (or `--json -`) is supplied, the runner produces structured data in this form (the numbers are examples):
 
 ```json
 {

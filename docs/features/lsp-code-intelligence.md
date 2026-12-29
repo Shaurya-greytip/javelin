@@ -1,6 +1,6 @@
 # Language Server Protocol (LSP) & Code Intelligence
 
-px0 includes an integrated Language Server Protocol (LSP) client that brings IDE-grade semantic code intelligence to your browser. It provides instant Go to Definition (`F12`), Find References (`Shift+F12`), interactive Call Trails (`Alt+Shift+H`), and rich Hover documentation cards.
+Javelin includes an integrated Language Server Protocol (LSP) client that brings IDE-grade semantic code intelligence to your browser. It provides instant Go to Definition (`F12`), Find References (`Shift+F12`), interactive Call Trails (`Alt+Shift+H`), and rich Hover documentation cards.
 
 ---
 
@@ -8,19 +8,19 @@ px0 includes an integrated Language Server Protocol (LSP) client that brings IDE
 
 Navigating unfamiliar codebases often requires tracing types, following abstraction layers, and exploring how classes and functions interconnect. Pure text searching or regex heuristics can struggle when symbols share common names across different modules or packages.
 
-px0 connects to official language servers already installed on your system (such as `gopls`, `rust-analyzer`, `typescript-language-server`, `pyright`, and `clangd`). It operates without background indexing drag: language servers are spawned lazily on-demand upon your first semantic action. If no language server is installed, px0 automatically falls back to high-speed regex-based outlines and text searches without breaking your flow.
+Javelin connects to official language servers already installed on your system (such as `gopls`, `jdtls`, `rust-analyzer`, `typescript-language-server`, `pyright`, and `clangd`). It operates without background indexing drag: language servers are spawned lazily on-demand upon your first semantic action. If no language server is installed, Javelin automatically falls back to high-speed regex-based outlines and text searches without breaking your flow.
 
 ---
 
 ## Key Capabilities
 
-- **Go to Definition (`F12`, `Cmd/Ctrl+Click`)**: Jump directly to where any function, struct, interface, type, or variable is defined. If the definition lives in a different file or an external standard library module, px0 opens the file seamlessly and positions the cursor at the declaration line.
+- **Go to Definition (`F12`, `Cmd/Ctrl+Click`)**: Jump directly to where any function, struct, interface, type, or variable is defined. If the definition lives in a different file or an external standard library module, Javelin opens the file seamlessly and positions the cursor at the declaration line.
 - **Find All References (`Shift+F12`, `Alt+U`)**: Discover every location across the workspace where a symbol is referenced, called, or implemented. Results are organized by file in the right-hand Inspector pane, complete with line numbers and preview snippets.
 - **Interactive Call Trails (`Alt+Shift+H`)**: Explore bidirectional call hierarchies for any function or method:
   - **Incoming Calls (Callers)**: See every function that calls the selected routine, expandable level-by-level into an interactive call tree.
   - **Outgoing Calls (Callees)**: See all functions invoked by the routine.
 - **Hover Documentation Cards**: Hovering your pointer over any identifier displays its type signature, return types, package path, and rendered docstring comments.
-- **External Standard Library Navigation**: When jumping to definitions in standard libraries (such as Go's `net/http` or Rust's `std::sync`), px0 opens external read-only tabs so you can inspect standard library internals without cloning their sources.
+- **External Standard Library Navigation**: When jumping to definitions in standard libraries (such as Go's `net/http` or Rust's `std::sync`), Javelin opens external read-only tabs so you can inspect standard library internals without cloning their sources.
 - **Inline Diagnostics & Error Badges**: Receives published language server diagnostics (`publishDiagnostics`) in real time. Errors and warnings are marked directly on the relevant lines in both code and diff views using non-destructive gutter badges.
 - **Zero-Config Discovery & In-App Setup**: Automatically detects language servers in your `PATH`. If a server is missing, clicking **LSP: set up** in the status bar reveals one-click installation recipes tailored to your operating system.
 
@@ -28,7 +28,7 @@ px0 connects to official language servers already installed on your system (such
 
 ## Supported Language Servers
 
-px0 natively detects and communicates with standard language servers across major programming languages:
+Javelin natively detects and communicates with standard language servers across major programming languages:
 
 | Language | Detected Binary | Installation Command |
 | :--- | :--- | :--- |
@@ -48,20 +48,49 @@ px0 natively detects and communicates with standard language servers across majo
 
 ## Java
 
-Java uses `jdtls` (`brew install jdtls`). On top of the features above:
+Java navigation uses [jdtls](https://github.com/eclipse-jdtls/eclipse.jdt.ls), the engine behind Eclipse's Java support. Install it with `brew install jdtls`. It needs Java 25 to run, which Homebrew installs with it. Your project can use an older version.
 
 | Action | Shortcut |
 | :--- | :--- |
+| Go to implementation | `Cmd/Ctrl+Alt+B`, `Cmd/Ctrl+F12` |
+| Go to super method or parent type | `Cmd/Ctrl+U` |
+| Type hierarchy (subtypes and parents) | `Ctrl+H` |
+| Go to class, libraries included | `Cmd/Ctrl+O`, or `#` in the palette |
+| Any of the above for the name under the pointer | Right-click |
+
+**Gutter icons.** ↑ goes to the method that a declaration overrides or implements. ↓ goes to what overrides or implements it. They appear once jdtls has loaded the project.
+
+### When the build is broken
+
+jdtls normally learns about a project by importing its Maven or Gradle build. If that fails, Javelin switches to **source-only navigation**:
+
+- **Works:** everything declared in the project's own source, such as going from a controller to its service, repository and internal methods.
+- **Does not work:** library classes, and names that only a library or code generator provides.
+
+This happens when the import fails for any reason, such as a missing JDK, a private repository you are not signed in to, or a mistake in a build file. It also happens when the import takes longer than 90 seconds. Click **LSP** in the status bar to see the reason.
+
+Javelin remembers the failure, so the project opens straight in source-only mode next time. To try the build again, do either of these:
+
+- Change a build file, then refresh the workspace with `Cmd/Ctrl+Shift+R`.
+- Click **LSP**, stop jdtls and start it again. This attempt gets 15 minutes instead of 90 seconds.
+
+### JDK, Lombok and files
+
+- **JDK:** Gradle runs on the newest installed JDK that the project's Gradle version supports. Javelin looks in `JAVA_HOME`, SDKMAN, Gradle's own JDKs, Homebrew and the system's usual folders.
+- **Lombok:** Javelin uses the newest Lombok in your Maven or Gradle cache. To choose the version yourself, save it as `~/.px0/java/lombok.jar`.
+- **Files:** indexes, library sources and project descriptions are kept in `~/.px0/java/`, never in your repository.
+
+--- | :--- |
 | Go to implementation | `Cmd+Alt+B`, `Cmd+F12` |
 | Go to super method or parent type | `Cmd+U` |
 | Type hierarchy (subtypes and parents) | `Ctrl+H` |
 | Go to class, libraries included | `Cmd+O`, or `#` in the palette |
 | All of these at the pointer | Right-click a name |
 
-- **When the build does not import** (missing JDK, private repository, syntax error, or more than 90 seconds), px0 switches to source-only navigation: everything declared in your own source still resolves, library classes do not. Click **LSP** for the reason. Editing a build file and refreshing the workspace tries the build again; so does Stop and Start in that menu, which waits up to 15 minutes.
-- **JDK for Gradle**: px0 picks the newest installed JDK that the project's Gradle version supports.
+- **When the build does not import** (missing JDK, private repository, syntax error, or more than 90 seconds), Javelin switches to source-only navigation: everything declared in your own source still resolves, library classes do not. Click **LSP** for the reason. Editing a build file and refreshing the workspace tries the build again; so does Stop and Start in that menu, which waits up to 15 minutes.
+- **JDK for Gradle**: Javelin picks the newest installed JDK that the project's Gradle version supports.
 - **Gutter icons**: ↑ goes to the method a declaration overrides or implements, ↓ to what implements or overrides it.
-- **Lombok**: put `lombok.jar` in `~/.px0/java/`, or px0 uses the newest one in the Maven or Gradle cache.
+- **Lombok**: put `lombok.jar` in `~/.px0/java/`, or Javelin uses the newest one in the Maven or Gradle cache.
 - Indexes, library sources and project descriptions live in `~/.px0/java/`, never in your repository.
 
 ---
@@ -90,6 +119,10 @@ Instead of navigating away from your current code to check parameter types or st
 | `Shift+F12` | Identifier | Find All References (opens Inspector) |
 | `Alt+Shift+H` | Function/Method | Open Call Trail (Call Hierarchy) |
 | `Hover` | Identifier | Show Type Signature & Documentation Card |
+| `Cmd/Ctrl+Alt+B`, `Cmd/Ctrl+F12` | Java | Go to Implementation |
+| `Cmd/Ctrl+U` | Java | Go to Super Method or Type |
+| `Ctrl+H` | Java | Type Hierarchy |
+| `Cmd/Ctrl+O` | Java | Go to Class |
 | `Alt+U` | Selected Code | Find usages of selected symbol |
 | `Alt+Left` / `Alt+Right` | Global | Return back to origin / step forward in navigation history |
 
@@ -101,7 +134,7 @@ LSP features can be toggled in Settings (`Cmd/Ctrl+,`):
 
 - **LSP: Enabled** (`lsp.enabled`): Master toggle for language server discovery and background communication (defaults to `true`).
 - **LSP: Hover Enabled** (`lsp.hover.enabled`): Enable or disable hover documentation cards (defaults to `true`).
-- **CLI Flag `-no-lsp`**: Run px0 with LSP completely disabled (`px0 -no-lsp`), relying exclusively on fast regex extraction.
+- **CLI Flag `-no-lsp`**: Run Javelin with LSP completely disabled (`px0 -no-lsp`), relying exclusively on fast regex extraction.
 
 ---
 

@@ -6,7 +6,7 @@
 import { $, esc } from './state.js';
 import { listThemes, currentTheme, setTheme, getStoredTheme, chooseThemePreference } from './theme.js';
 import { showMetrics, initMetricsMenu } from './metricsview.js';
-import { openTab, syncTabs, initWorkbenchTabs } from './workbenchtabs.js';
+import { openTab, showProjects, syncTabs, initWorkbenchTabs } from './workbenchtabs.js';
 import { initServices, tickServices } from './workbenchservices.js';
 
 const req = async (path, body) => {
@@ -280,10 +280,9 @@ async function refresh() {
   }
   $('#st-ver').textContent = state.version ? 'v' + state.version : '';
   const cwd = $('#wb-cwd');
-  cwd.hidden = !state.cwd;
+  cwd.hidden = !state.cwd || state.cwd === state.home;
   cwd.textContent = 'Open ' + tildify(state.cwd);
   cwd.title = 'Open the folder Javelin was started in: ' + state.cwd;
-  if (!browsePath) browse(state.cwd);
 }
 
 let tabsReady = false;
@@ -340,6 +339,35 @@ function cancelClone() {
   document.body.classList.remove('wb-clone-mode');
 }
 
+/* ---------- picking a folder ---------- */
+
+// Nothing is listed until the user asks: the Mac app shows the system's folder
+// picker, a browser the Browse panel.
+function pick(what) {
+  const native = /** @type {any} */ (window).webkit?.messageHandlers?.pick;
+  if (native) { native.postMessage(what); return; }
+  $('#wb-browse').hidden = false;
+  if (!browsePath) browse(state.cwd);
+  $('#wb-browse').scrollIntoView({ block: 'nearest' });
+}
+
+async function addProjects(path) {
+  msg('');
+  try {
+    const r = await req('api/wb/add', { path });
+    msg(r.added ? `Added ${r.added} ${r.added === 1 ? 'project' : 'projects'}.` : 'Those projects are already listed.', true);
+  } catch (e) { msg(e.message); }
+  refresh();
+}
+
+// The Mac app's answer, also to its File menu, which works from any tab.
+/** @type {any} */ (window).px0Picked = async (what, path) => {
+  showProjects(); // where a problem would be shown
+  if (what === 'add') await addProjects(path);
+  else if (what === 'clone' && pendingPR) open(pendingPR, path);
+  else { cancelClone(); open(path); }
+};
+
 /* ---------- browse ---------- */
 
 async function browse(path) {
@@ -371,8 +399,13 @@ const useFolder = path => (pendingPR ? open(pendingPR, path) : open(path));
 
 /* ---------- wiring ---------- */
 
-attachComplete($('#wb-target'), $('#wb-suggest'), path => browse(path));
-attachComplete($('#wb-clone-path'), $('#wb-clone-suggest'), path => browse(path));
+const follow = path => { if (!$('#wb-browse').hidden) browse(path); };
+attachComplete($('#wb-target'), $('#wb-suggest'), follow);
+attachComplete($('#wb-clone-path'), $('#wb-clone-suggest'), follow);
+$('#wb-pick').addEventListener('click', () => pick('open'));
+$('#wb-add').addEventListener('click', () => pick('add'));
+$('#wb-clone-pick').addEventListener('click', () => pick('clone'));
+$('#wb-browse-close').addEventListener('click', () => { $('#wb-browse').hidden = true; });
 
 $('#wb-open').addEventListener('submit', e => {
   e.preventDefault();
@@ -390,14 +423,7 @@ $('#wb-clone-managed').addEventListener('click', () => pendingPR && open(pending
 $('#wb-clone-cancel').addEventListener('click', cancelClone);
 $('#wb-cwd').addEventListener('click', () => open(state.cwd));
 $('#wb-open-here').addEventListener('click', () => browsePath && useFolder(browsePath));
-$('#wb-add').addEventListener('click', async () => {
-  msg('');
-  try {
-    const r = await req('api/wb/add', { path: browsePath });
-    msg(r.added ? `Added ${r.added} ${r.added === 1 ? 'project' : 'projects'}.` : 'Those projects are already listed.', true);
-  } catch (e) { msg(e.message); }
-  refresh();
-});
+$('#wb-add-here').addEventListener('click', () => browsePath && addProjects(browsePath));
 $('#wb-up').addEventListener('click', e => { const p = e.currentTarget.dataset.path; if (p) browse(p); });
 $('#wb-hidden').addEventListener('change', () => browse(browsePath));
 

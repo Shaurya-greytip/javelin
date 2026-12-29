@@ -1,35 +1,20 @@
-# Contributing to px0
+# Contributing to Javelin
 
-Thank you for your interest in improving px0.
+Javelin is a Java-focused fork of [px0](https://github.com/px0-ai/px0). Bug reports, ideas and pull requests are welcome.
 
-## AI-Driven Development and Contributions
+## Where to report a problem
 
-px0 is built and maintained entirely using AI coding agents.
+- **Java navigation, project tabs, running apps, services or the Mac app:** open an issue on [this repository](https://github.com/Shauryapst/px0/issues). These parts exist only here.
+- **Anything else:** if it also happens in the official px0, report it [there](https://github.com/px0-ai/px0/issues), so that everyone gets the fix.
 
-Because all implementation, architecture refactoring, and code changes are written by AI agents guided by our core design principles (zero config, zero runtime dependencies, lean memory footprint, single binary, reads-first focus with edits delegated to coding agents), we generally do not accept unsolicited pull requests containing manual or disparate code patches.
+Please include your operating system, the version (`px0 -version`), the steps to reproduce it, and what you expected. For a Java problem, add the build tool and the message shown when you click **LSP** in the status bar.
 
-Instead, the most valuable contribution you can provide is a clear, detailed bug report or a well-reasoned feature idea.
+## Make a change
 
-## How to Contribute
-### Report a Bug
+1. Branch from `javelin`.
+2. Read [AGENT.md](AGENT.md). It covers the code layout and the rules for people and coding agents alike.
+3. Make the change, with a test for it.
+4. Run `make test`. For a Java change, also try a project whose build is broken, since navigation has to keep working there.
+5. Update the docs that describe what you changed. [This table](docs/agents/README.md#documentation-mapping-matrix) says which.
 
-If you encounter unexpected behavior, memory leaks, navigation bugs, or performance issues:
-
-- Check existing [GitHub Issues](https://github.com/px0-ai/px0/issues) first to avoid duplicates.
-- Open a new issue using our [Bug Report Template](.github/ISSUE_TEMPLATE/bug_report.md).
-- Provide comprehensive context: operating system, browser, workspace size, steps to reproduce, expected vs. observed behavior, logs, and screenshots if applicable.
-
-### Suggest a Feature or Improvement
-
-Have an idea to make reading and navigating code faster or smoother?
-
-- Open a new issue using our [Feature Request Template](.github/ISSUE_TEMPLATE/feature_request.md).
-- Explain the motivation: what problem does this solve, why would it benefit users, and how would it fit px0's reads-first, minimal-footprint philosophy?
-
-## Review and Implementation Process
-
-1. Review: Maintainers evaluate every issue against px0's design philosophy (simplicity, single-binary distribution, minimal resource consumption, speed).
-1. Assessment: We determine whether the proposal is apt, feasible, and aligned with the project roadmap.
-1. Execution: If approved, we formulate prompt specifications and task plans, and our AI agents implement, test, benchmark, document, and release the changes. Any major or user-facing feature addition must include a corresponding tip added to `tips.json` (served at `https://px0.ai/tips.json`) and built-in offline default tips.
-
-Thank you for helping make px0 better.
+Keep the `px0` name for the command, the Go module and the settings folder. It keeps existing settings working and makes px0's updates easier to merge.

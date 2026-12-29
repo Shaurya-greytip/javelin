@@ -1,10 +1,10 @@
 # Workbench Internals
 
-The workbench (`workbench.go`, `web/workbench.{html,css,js}`) is what `px0` serves when started without a target. It is a supervisor and reverse proxy, not a multi-workspace server: every directory or pull request it opens runs as a separate child px0.
+The workbench (`workbench.go`, `web/workbench.{html,css,js}`) is what `px0` serves when started without a target. It is a supervisor and reverse proxy, not a multi-workspace server: every directory or pull request it opens runs as a separate child Javelin.
 
 ## Why child processes
 
-`Server` is built around a single workspace: one `Index`, `lspManager`, `agentManager`, `prSession`, `GitWatcher` and `diffBase`, all fixed in `main()`. Rather than threading a workspace ID through every handler, the workbench re-runs the px0 binary per workspace. Each child keeps px0's single-workspace performance, a crashing or memory-hungry language server only takes down its own child, and stopping a child frees everything it held.
+`Server` is built around a single workspace: one `Index`, `lspManager`, `agentManager`, `prSession`, `GitWatcher` and `diffBase`, all fixed in `main()`. Rather than threading a workspace ID through every handler, the workbench re-runs the Javelin binary per workspace. Each child keeps Javelin's single-workspace performance, a crashing or memory-hungry language server only takes down its own child, and stopping a child frees everything it held.
 
 ```mermaid
 flowchart LR
@@ -36,7 +36,7 @@ Every PR is a worktree of one local clone per repository; nothing is cloned per 
 - **Matching.** `findPRRemote(dir, owner, repo)` (pr.go) returns the clone's top level and the name of the remote that points at the repository. It checks `origin` first, then `upstream` (a fork), then any other remote. `remoteMatchesRepo` compares the parsed `owner/repo` of https, ssh and scp-style URLs exactly, ignoring case. The old check, a substring test on `origin`, matched `px0` against `px0-docs`. `checkoutPR`, `computeDiffBase` and `Pull` fetch from that remote rather than assuming `origin`. An empty remote name still means `origin`.
 - **Finding.** `findClone` tries `knownClone` first: the clone remembered in `workbench.json` (`clones`, keyed by lowercased `owner/repo`), then the recorded directories, then the workbench's cwd. Failing that, `scanForClone` searches the usual code folders under home and the parents of recorded directories, breadth-first, three levels deep. It skips hidden and dependency folders, looks at no more than 20,000 entries and gives up after 1.5 seconds, and it only considers folders named like the repository that hold a `.git`. A clone found this way is remembered.
 - **Asking.** `/api/wb/open` checks for a clone before it records a PR. With none, it returns `{needClone, repo, managed}` and the page asks. The next request passes `clone`, either a folder (verified with `cloneOf`, then remembered) or `"managed"`.
-- **px0's own clone.** `makeClone` clones once into `<state>/repos/<owner>/<repo>`, as a partial clone (`--filter=blob:none`) with no checkout of its own. It clones into a sibling temp folder and renames it into place, so an interrupted clone never looks finished. A per-repository mutex keeps two PRs opened together from cloning twice.
+- **Javelin's own clone.** `makeClone` clones once into `<state>/repos/<owner>/<repo>`, as a partial clone (`--filter=blob:none`) with no checkout of its own. It clones into a sibling temp folder and renames it into place, so an interrupted clone never looks finished. A per-repository mutex keeps two PRs opened together from cloning twice.
 - **Credentials.** `gitLocalThenToken` runs the head fetch and `worktree add` with the clone's own git credentials first, and with the GitHub token only if that fails. A partial clone fetches file contents during `worktree add`, which a private repository's token covers. A user's clone may have broader access than the token, so its credentials go first.
 - **Reopening.** A recent PR reopened from its holding page whose clone has disappeared fails with `errNoClone`. The holding page then offers **Choose a clone**, which links to the workbench with `?open=<url>`.
 - **CLI.** `main` passes `knownClone`'s result (memory and recorded directories, no scan) to `checkoutPR` when `px0 <pr-url>` runs outside a matching clone.
@@ -49,7 +49,46 @@ If the child is not running, a GET of the workspace page itself (`/w/<id>/`) sta
 
 ## Page
 
-`web/workbench.html` is driven by `web/src/workbench.js`, a second bundle entry in `scripts/build-web.js` (output `web/workbench.js`, gitignored like `app.js`). It imports only `state.js`, `theme.js` and `metricsview.js`. `metricsview.js` holds the status bar's metrics chip and menu, moved out of `status.js` so both pages share them. The menu lists `parts` when a payload has them. The workbench's `/api/metrics` sums its own process with each running child's `/api/metrics`, fetched directly rather than through the proxy so the polling does not count against idle stop, and returns the parts for the menu. `/api/settings` on the workbench only accepts `workbench.colorTheme`, which `theme.js`'s `setTheme` posts. `/api/wb/complete?q=` lists folders whose names start with `q`'s last path element (case-insensitive), spelled the way `q` spells its parent (`~/`, relative) so the input does not jump.
+`web/workbench.html` is driven by `web/src/workbench.js`, a second bundle entry in `scripts/build-web.js` (output `web/workbench.js`, gitignored like `app.js`). It imports `state.js`, `theme.js`, `metricsview.js`, `workbenchtabs.js` and `workbenchservices.js`. Every module of a bundle ends up in one scope, so top-level names must be unique across them. `metricsview.js` holds the status bar's metrics chip and menu, moved out of `status.js` so both pages share them. The menu lists `parts` when a payload has them. The workbench's `/api/metrics` sums its own process with each running child's `/api/metrics`, fetched directly rather than through the proxy so the polling does not count against idle stop, and returns the parts for the menu. `/api/settings` on the workbench only accepts `workbench.colorTheme`, which `theme.js`'s `setTheme` posts. `/api/wb/complete?q=` lists folders whose names start with `q`'s last path element (case-insensitive), spelled the way `q` spells its parent (`~/`, relative) so the input does not jump.
+
+### Picking folders
+
+The page lists no folder until the user asks. `pick()` in `workbench.js` posts to the Mac app's `pick` message handler, which shows an `NSOpenPanel` and answers through `window.px0Picked(what, path)`. In a browser it shows the **Browse** panel instead.
+
+macOS asks the user once for each guarded folder an app looks into, and even checking for `~/Music/.git` counts. `askFirst` names those folders: Music, Pictures, Movies, Library, Desktop, Documents and Downloads in the home folder. `/api/wb/browse` and `/api/wb/complete` list them without the `git` check, and `scanForClone` does not enter them unless a recorded project is there. Any new code that walks the home folder must check `askFirst` too.
+
+## Project tabs ([`workbenchtabs.js`](../../web/src/workbenchtabs.js))
+
+Each tab is a project with a current view, and each view that has been shown is an `<iframe>` that stays loaded while hidden. **Code** frames `/w/<id>/`, whose `frame-ancestors` the proxy relaxes from `'none'` to `'self'`. **App** is not a frame but the page's own log view.
+
+The open tabs are saved under `px0:workbench-tabs`: in `localStorage` in the Mac app, where the single window outlives a launch, and in `sessionStorage` in a browser, where each window has its own. Closing a tab stops its workspace. A framed workspace reaches the page through `px0OpenTab`, and the Mac app through `px0CloseTab` and `px0QuitWarning`.
+
+## Git view ([`workbench_git.go`](../../workbench_git.go))
+
+`/api/wb/git` starts Twig for the project (`twig -app -port 0 <dir>`) and returns a port and an access token. Twig refuses to be framed, so it is served through a second local port. That proxy lets only the workbench's own origin frame it, and checks `Host` itself, because Twig sees a rewritten one. Twig exits when its stdin closes, so it cannot outlive px0.
+
+## Running apps ([`workbench_run.go`](../../workbench_run.go))
+
+- **What to run.** `bootModules` looks for `@SpringBootApplication` under `src/main` of each module. None or several is an error that says so. `runCommand` then builds a `spring-boot:run` or `--no-daemon bootRun` command from the project's wrapper, or the installed tool.
+- **Which JDK.** Gradle gets the newest JDK its version supports (`gradleJDK`). Maven gets the oldest one new enough for the `pom.xml` (`mavenJDK`), since compiler plugins such as Lombok tend to break on the newest.
+- **State.** The port, readiness and the reason for a failure are read from the output. The last 3,000 lines are kept in memory.
+- **Stopping.** An app runs in its own process group (`procgroup_*.go`). Stopping sends SIGTERM to the group, then SIGKILL after 10 seconds. On Windows the process tree is killed.
+
+## Services ([`workbench_services.go`](../../workbench_services.go))
+
+Nothing about services is stored or configured. `/api/wb/services` runs `brew services list --json` and `docker ps --all` side by side. The tools are looked up on every call, first on the `PATH` and then in their usual places, so one installed later is found.
+
+`/api/wb/services/action` accepts only `start`, `stop` and `restart`, and only for services in a list it has just fetched, so no other text reaches a command line. The exception is `start-engine`, which opens the Docker app. An action continues if the page is closed, for up to 90 seconds.
+
+## Mac app ([`mac/`](../../mac/), [`desktop.go`](../../desktop.go))
+
+`Javelin.app` is a Swift window around the system's `WKWebView`. It starts the bundled `px0 -desktop` and loads the address that px0 prints as `px0-ready <url>`.
+
+- `-desktop` asks for port 7717 first. Web storage is kept per address, so a fixed port is how the saved tabs are found again.
+- Apps opened from Finder get a bare environment, so `useLoginPath` reads `PATH` and `JAVA_HOME` from the login shell.
+- px0 exits when its stdin closes, which also covers the app crashing.
+- The app's end of px0's output closes at the same moment. `surviveClosedOutput` keeps the next write from killing px0 before it has stopped the running apps and workspaces.
+- `make app` signs the app for this Mac only. It is not notarized.
 
 ## Item IDs
 
@@ -67,4 +106,4 @@ An item added by `/api/wb/open` that fails before its child is ready is removed 
 
 ## Security
 
-`/api/wb/browse` and `/api/wb/complete` list folders anywhere on disk, and `/api/wb/open` can start a workspace on any of them. Requests that change anything go through `localPost`: POST only, with a `Host` that is an IP address or localhost, and an `Origin` that matches it. GET requests for state and folder listings, and requests to start a workspace, go through `trustedGet`, which applies the same `Host` check against DNS rebinding. Children bind only to 127.0.0.1 and can be reached only through the proxy. When bound to a non-loopback address, the workbench prints a warning that anyone who can reach it can browse the machine.
+`/api/wb/browse` and `/api/wb/complete` list folders anywhere on disk, and `/api/wb/open` can start a workspace on any of them. Requests that change anything go through `localPost`: POST only, with a `Host` that is an IP address or localhost, and an `Origin` that matches it. GET requests for state and folder listings, and requests to start a workspace, go through `trustedGet`, which applies the same `Host` check against DNS rebinding. Children bind only to 127.0.0.1 and can be reached only through the proxy. Requests that run apps or services, or read their logs, also go through `localRunner`, which refuses any client that is not on this computer. When bound to a non-loopback address, the workbench prints a warning that anyone who can reach it can browse the machine.

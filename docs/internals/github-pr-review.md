@@ -1,6 +1,6 @@
 # Git Forge PR Review & Provider Architecture
 
-This document describes the design and implementation of px0's pull request review feature:
+This document describes the design and implementation of Javelin's pull request review feature:
 - the `GitProvider` abstraction layer and its implementations for GitHub, GitLab, Gitea / Forgejo, and Bitbucket Cloud ([`forge.go`](../../forge.go));
 - connecting a forge token from the UI ([`forge.go`](../../forge.go), [`server.go`](../../server.go));
 - the checkout lifecycle, push/pull, merging and progress reporting ([`pr.go`](../../pr.go)), and merge-base diffing ([`git.go`](../../git.go));
@@ -12,10 +12,10 @@ For the user-facing behaviour, see [Pull Request Review](../features/github-pr-r
 
 ## 1. Zero-Dependency, Process-Scoped Design
 
-Two core px0 tenets shape pull request reviews:
+Two core Javelin tenets shape pull request reviews:
 
-- **Zero-dependency shell-out**: Like `git.go` (which links no Go git library), px0 avoids external forge SDKs. Every provider uses standard Go `net/http` against its forge's REST API, plus an optional shell-out to the forge's CLI for a token (`gh auth token`, `glab config get token`). Checkout itself uses standard `git fetch`, `git worktree add`, or `git clone` via `exec.Command`.
-- **Stateless on disk**: px0 maintains no persistent cache in `~/.px0`. A PR checkout is strictly process-scoped: `checkoutPR` (`pr.go`) places the worktree in `os.MkdirTemp("", "px0-pr-*")`, and `prSession.Close` removes it upon exit (`Ctrl+C` or normal shutdown). This ensures zero leftover disk clutter and prevents stale cache bugs.
+- **Zero-dependency shell-out**: Like `git.go` (which links no Go git library), Javelin avoids external forge SDKs. Every provider uses standard Go `net/http` against its forge's REST API, plus an optional shell-out to the forge's CLI for a token (`gh auth token`, `glab config get token`). Checkout itself uses standard `git fetch`, `git worktree add`, or `git clone` via `exec.Command`.
+- **Stateless on disk**: Javelin maintains no persistent cache in `~/.px0`. A PR checkout is strictly process-scoped: `checkoutPR` (`pr.go`) places the worktree in `os.MkdirTemp("", "px0-pr-*")`, and `prSession.Close` removes it upon exit (`Ctrl+C` or normal shutdown). This ensures zero leftover disk clutter and prevents stale cache bugs.
 - **Persisted draft comments**: Draft comments live in `prSession.comments` as a thread-safe, mutex-guarded slice in server memory. Every add, delete and submit also writes them to the workspace session file (see [§6](#6-draft-comments-submission--batch-apply)), so unsubmitted drafts survive a restart of the same review.
 
 ---
@@ -83,7 +83,7 @@ Pull requests are opened exclusively via `px0 <url>`. URL routing in `main.go` c
 provider, target, ok := DetectPRURL(arg0)
 ```
 - Iterates over `defaultProviders` in order: GitHub, GitLab, Bitbucket, then Gitea last, because its `<host>/<owner>/<repo>/pulls/<n>` pattern is the loosest. Each provider's URL shape is distinct (`/pull/`, `/-/merge_requests/`, `/pull-requests/`, `/pulls/`), and `TestForgeURLRouting` pins every shape to its provider.
-- If a provider matches and successfully parses the URL, px0 enters PR review mode.
+- If a provider matches and successfully parses the URL, Javelin enters PR review mode.
 - Bare numbers (e.g. `px0 123`) and file paths are never mistaken for PR targets; they are processed as regular filesystem paths.
 - Running `px0 pr` outputs an explicit error guiding the user to pass the URL directly.
 
@@ -124,7 +124,7 @@ sequenceDiagram
 4. `PR #... checked out (<title>)` (or `[merged]` if already merged)
 
 ### Merged PR Handling
-When `meta.Merged` is true, px0 does not block or prompt: it proceeds immediately to check out the PR and surfaces the merged status with a `[merged]` badge in the CLI and a purple `Merged` pill badge in the review header.
+When `meta.Merged` is true, Javelin does not block or prompt: it proceeds immediately to check out the PR and surfaces the merged status with a `[merged]` badge in the CLI and a purple `Merged` pill badge in the review header.
 
 ---
 
@@ -132,7 +132,7 @@ When `meta.Merged` is true, px0 does not block or prompt: it proceeds immediatel
 
 ### Token resolution
 
-Each provider's `ResolveToken(cfg, target)` checks px0 Settings, then the environment, then the forge's CLI. The first match wins:
+Each provider's `ResolveToken(cfg, target)` checks Javelin Settings, then the environment, then the forge's CLI. The first match wins:
 
 | Provider | Settings | Environment | CLI | Host scoping |
 | :--- | :--- | :--- | :--- | :--- |

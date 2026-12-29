@@ -1,90 +1,72 @@
-# Publishing & Release Guide
+# Building and Releasing Javelin
 
-This document outlines the step-by-step instructions for preparing, testing, and publishing a new release of `px0`.
+Javelin has no published releases yet. This guide covers building it for yourself, and what to do if you want to publish one.
 
-## 1. Prerequisites
+## What you need
 
-Before cutting a new release, ensure you have:
+- Go 1.25 or newer, and Node.js 18 or newer
+- For the Mac app: a Mac with Apple's command line tools (`xcode-select --install`)
 
-- Git with push and tag permissions for `px0-ai/px0`.
-- Go (version 1.24+).
-- Node.js (v18+ or v20+) or Bun for bundling frontend assets.
-- A clean working tree with all tests passing.
-
-## 2. Pre-Release Verification
-
-Run the test suite and verify asset bundling:
+## Check it first
 
 ```bash
-# 1. Run unit and integration tests
 make test
-
-# 2. Build local binary and verify sanity
 make build
-./px0 --version
+./px0 -version
 ```
 
-## 3. Release Methods
-### Method 1: Automated Release via Makefile (Recommended)
+`make build` also replaces any `px0` already on your `PATH` with the new one.
 
-The project includes an automated `make publish` target in the [Makefile](Makefile) that:
-
-1. Updates the [VERSION](VERSION) file.
-1. Bundles web assets and cross-compiles binaries into `dist/`.
-1. Commits `VERSION`.
-1. Creates an annotated Git tag `v<version>`.
-
-#### Step 1: Run publish command
-
-Specify the version without a leading `v`:
+## Mac app
 
 ```bash
-make publish 0.2.0
+make app
 ```
 
-#### Step 2: Push commit and tags to GitHub
+This creates `dist/Javelin.app`. If a built Twig is at `../twig/twig`, it is included for the **Git** view.
+
+The app is signed for local use only and is not notarized, so macOS blocks a copy downloaded onto another Mac. Sharing it needs an Apple Developer account, or building it on that Mac.
+
+> [!NOTE]
+> `make dist`, `make publish` and `make clean` delete the `dist` folder, including the app. Move the app to Applications if you want to keep it, or run `make app` last.
+
+## Command-line builds for other systems
 
 ```bash
-git push origin master --tags
-```
-
-### Method 2: Manual Release via Git
-
-```bash
-# 1. Update VERSION file
-echo "0.2.0" > VERSION
-
-# 2. Bundle frontend assets and compile release binaries
 make dist
-
-# 3. Commit version bump
-git add VERSION
-git commit -m "Release v0.2.0"
-
-# 4. Tag the release
-git tag -fa v0.2.0 -m "Release v0.2.0"
-
-# 5. Push to GitHub
-git push origin master
-git push origin v0.2.0
 ```
 
-### Method 3: GitHub Actions Workflow Dispatch
+This builds `px0` for Linux, macOS, Windows and the BSDs into `dist/`.
 
-1. Navigate to Actions -> Release on GitHub: `https://github.com/px0-ai/px0/actions/workflows/release.yml`
-1. Click Run workflow.
-1. Enter the version tag (e.g. `v0.2.0`).
-1. Trigger the workflow.
+## Publish a release
 
-## 4. Post-Release Verification
+1. Choose the version, without a leading `v`, and run:
 
-1. Verify GitHub Actions workflow completion on the Actions tab.
-1. Confirm artifacts on the [Releases](https://github.com/px0-ai/px0/releases) page (cross-platform binaries and `checksums.txt`). The self-updater requires this file and verifies the selected binary against it before execution.
-1. Verify the installer script:
-  ```bash
-  curl -fsSL https://px0.ai/install.sh | sh
-  ```
-1. Verify self-update functionality:
-  ```bash
-  px0 --update
-  ```
+   ```bash
+   make publish 0.2.0
+   ```
+
+   It updates `VERSION`, builds `dist/`, commits, and tags `v0.2.0`.
+
+2. Push the branch and that tag to the fork, not to px0. Replace `fork` with the name of your remote:
+
+   ```bash
+   git push fork javelin v0.2.0
+   ```
+
+   If GitHub Actions is enabled on the fork, the tag starts [the release workflow](.github/workflows/release.yml). It attaches the command-line builds and `checksums.txt` to a GitHub release. It does not build the Mac app.
+
+The message at the end of `make publish` still shows px0's own push command, which targets `origin master`. Use the one above.
+
+## Updates
+
+`px0 --update` and `install.sh` download from `px0-ai/px0`, so both replace Javelin with the official px0. That is why updating on startup is off here (`-no-update` defaults to `true`). After Javelin has releases of its own, set `PX0_REPO=Shauryapst/px0` to make the updater use them, or change `defaultRepo` in [`internal/update/update.go`](internal/update/update.go).
+
+## Bring in changes from px0
+
+```bash
+git fetch origin
+git merge origin/master
+```
+
+This assumes `origin` is `px0-ai/px0`. Expect conflicts in the docs and page text, where the product name differs. Run `make test` afterwards.

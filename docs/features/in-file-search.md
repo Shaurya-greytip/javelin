@@ -1,6 +1,6 @@
 # In-File Find & Caret Navigation
 
-px0 provides precise in-file text search and caret navigation tools designed for rapid reading, auditing, and spot-checking within individual source files. Accessible via `Cmd/Ctrl+F` and `Cmd/Ctrl+G`, these controls allow you to jump between occurrences and specific lines without leaving the keyboard.
+Javelin provides precise in-file text search and caret navigation tools designed for rapid reading, auditing, and spot-checking within individual source files. Accessible via `Cmd/Ctrl+F` and `Cmd/Ctrl+G`, these controls allow you to jump between occurrences and specific lines without leaving the keyboard.
 
 ---
 
@@ -37,7 +37,7 @@ To audit how a parameter or variable is manipulated inside a 500-line function:
 ### Jumping Directly to Compiler or Linter Errors
 When a compiler or CI runner outputs an error like `router.go:148:12: undefined identifier`, you can navigate directly there without manual scrolling:
 - From the terminal: `px0 router.go:148`
-- From within px0: Press `Cmd/Ctrl+G`, type `148`, and press `Enter`.
+- From within Javelin: Press `Cmd/Ctrl+G`, type `148`, and press `Enter`.
 
 ### Tracing Flow with Back / Forward History
 When exploring deep nested logic, clicking definitions or jumping to line anchors moves your viewport. Pressing **`Alt+Left`** steps back through your navigation history, allowing you to trace complex logic paths and effortlessly retrace your steps.

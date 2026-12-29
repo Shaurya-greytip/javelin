@@ -4,12 +4,12 @@ This document describes the high-level architecture, startup pipeline, HTTP serv
 
 ## 1. High-Level Design Principles
 
-px0 is engineered as an ultra-fast, zero-overhead code exploration console. Its architecture is guided by five foundational tenets:
+Javelin is engineered as an ultra-fast, zero-overhead code exploration console. Its architecture is guided by five foundational tenets:
 
-1. Edits Are Mostly Delegated: px0 navigates, searches, and inspects code. Large or multi-file changes are made by a coding harness px0 dispatches on request, one per non-overlapping line range so several can run at once (see [Harness Editing & Agent Dispatch](agent-editing.md)). Small direct edits and new files are the one exception: `/api/file/save` and `/api/fs/new` write content typed in the browser (see [File Editing](file-editing.md)).
-1. Single Static Binary Footprint: All frontend assets (HTML, CSS, JavaScript, icons, themes) are embedded directly into the Go binary at compile time via `go:embed`. px0 requires no Node.js, Python, or Ruby runtime, no external database, and no CGO dependencies.
+1. Edits Are Mostly Delegated: Javelin navigates, searches, and inspects code. Large or multi-file changes are made by a coding harness Javelin dispatches on request, one per non-overlapping line range so several can run at once (see [Harness Editing & Agent Dispatch](agent-editing.md)). Small direct edits and new files are the one exception: `/api/file/save` and `/api/fs/new` write content typed in the browser (see [File Editing](file-editing.md)).
+1. Single Static Binary Footprint: All frontend assets (HTML, CSS, JavaScript, icons, themes) are embedded directly into the Go binary at compile time via `go:embed`. Javelin requires no Node.js, Python, or Ruby runtime, no external database, and no CGO dependencies.
 1. Sub-Millisecond Responsiveness: The HTTP listener binds, serves the web UI, and opens the default browser in under 1 millisecond. Heavy operations (full directory indexing, git status checks, language server binary discovery) run asynchronously off the critical path.
-1. Stateless in the Workspace: px0 never writes configuration directories, temporary caches, or metadata files (e.g., `.px0/` or `.cache/`) into a workspace. Indexes and caches live in volatile memory. Outside the workspace it keeps the remembered harness choice and update/telemetry state under `~/.px0/` (or `$XDG_CONFIG_HOME/px0/`), and per-workspace session files (PR review drafts) and the workbench store under `~/.px0/` (or `$XDG_STATE_HOME/px0/`).
+1. Stateless in the Workspace: Javelin never writes configuration directories, temporary caches, or metadata files (e.g., `.px0/` or `.cache/`) into a workspace. Indexes and caches live in volatile memory. Outside the workspace it keeps the remembered harness choice and update/telemetry state under `~/.px0/` (or `$XDG_CONFIG_HOME/px0/`), and per-workspace session files (PR review drafts) and the workbench store under `~/.px0/` (or `$XDG_STATE_HOME/px0/`).
 1. Strict Memory Reclamation: Long-lived background processes should not hold idle RAM. When the user finishes a burst of queries, unused pages are proactively returned to the operating system.
 
 The browser's file tabs are managed in `web/src/tabs.js`. Tab context-menu actions and the tab close button share cache cleanup. A bulk close updates the browser view once after removing the selected tabs. Open tabs are not saved: a reload starts with no tabs open.
@@ -51,7 +51,7 @@ sequenceDiagram
 
 1. Target Resolution: Directories become workspace roots. For a file target, its repository or project root is detected as the workspace, and its relative path (with optional line number) is retained for the initial browser tab.
 1. Socket Binding: `listen(*host, *port)` binds an ephemeral or user-specified TCP socket immediately.
-1. Network URL Discovery: When the listener binds to `0.0.0.0`, `net.InterfaceAddrs()` supplies the host's interface addresses. px0 keeps unique non-loopback IPv4 addresses, sorts them for deterministic output, and prints each with the listener's final port. Initial file and line query parameters are preserved in every advertised URL.
+1. Network URL Discovery: When the listener binds to `0.0.0.0`, `net.InterfaceAddrs()` supplies the host's interface addresses. Javelin keeps unique non-loopback IPv4 addresses, sorts them for deterministic output, and prints each with the listener's final port. Initial file and line query parameters are preserved in every advertised URL.
 1. Instant Root Tree Extraction: Before descending into subdirectories, `ix.Build()` extracts and populates the root directory entries (`dir=""`), publishing them directly to `ix.children[""]`. When the browser makes its initial request to `/api/tree`, it immediately renders the root tree nodes without waiting for the deep repository scan to finish.
 
 1. Non-Blocking Browser Launch: `go openBrowser(url)` spawns the platform-specific browser opener (`xdg-open` on Linux, `open` on macOS, `rundll32` on Windows) in a separate goroutine.
@@ -65,16 +65,16 @@ The explorer expands folders through `/api/tree` on demand. Expand All skips ign
 The server is implemented in [`server.go`](../../server.go) using Go's standard `http.ServeMux`. Every request passes through a centralized `ServeHTTP` wrapper that records activity timestamps, tracks status codes and durations, applies pooled Gzip compression when accepted by the client (excluding SSE streams), and logs every HTTP request to the terminal when the `-verbose` flag is active.
 
 ### Base Path & Subpath Prefixing
-When hosted behind reverse proxies or multi-tenant review platforms, px0 supports custom URL prefixes via the `-base-path` CLI flag or `server.basePath` in settings (e.g. `/rev-123/`):
+When hosted behind reverse proxies or multi-tenant review platforms, Javelin supports custom URL prefixes via the `-base-path` CLI flag or `server.basePath` in settings (e.g. `/rev-123/`):
 - All routes below are prefixed with the base path (`/<base-path>/api/...`, `/<base-path>/static/...`).
 - `handleIndex` dynamically injects `<base href="/<base-path>/">` into `web/index.html`, allowing the frontend to resolve relative assets and API endpoints without domain-level assumptions.
 - Requests to `/<base-path>` without a trailing slash redirect to `/<base-path>/`, and root `/` redirects to the configured base path.
 
 ### Subsystem Structure & Package Architecture
 
-px0 is structured into decoupled core files and modular `internal/` packages:
+Javelin is structured into decoupled core files and modular `internal/` packages:
 
-- **Root Package (`px0`)**: Contains the CLI entrypoint ([`main.go`](../../main.go)), HTTP routing and middleware ([`server.go`](../../server.go)), filesystem indexing and tree walk ([`index.go`](../../index.go)), search pipeline ([`search.go`](../../search.go)), Git operations and watcher ([`git.go`](../../git.go)), LSP client and supervisor ([`lsp.go`](../../lsp.go)), agent harnesses and multi-turn threads ([`agent.go`](../../agent.go)), PR review lifecycle ([`pr.go`](../../pr.go)), forge providers ([`forge.go`](../../forge.go)), and multi-repo workbench ([`workbench.go`](../../workbench.go)).
+- **Root Package (`px0`)**: Contains the CLI entrypoint ([`main.go`](../../main.go)), HTTP routing and middleware ([`server.go`](../../server.go)), filesystem indexing and tree walk ([`index.go`](../../index.go)), search pipeline ([`search.go`](../../search.go)), Git operations and watcher ([`git.go`](../../git.go)), LSP client and supervisor ([`lsp.go`](../../lsp.go)), Java support ([`java.go`](../../java.go)), the workbench with its app runner, services and Git view (`workbench*.go`), agent harnesses and multi-turn threads ([`agent.go`](../../agent.go)), PR review lifecycle ([`pr.go`](../../pr.go)), forge providers ([`forge.go`](../../forge.go)), and multi-repo workbench ([`workbench.go`](../../workbench.go)).
 - **`internal/fuzzy`**: Two-pass bounded fuzzy path finder and score ranking.
 - **`internal/ignore`**: Gitignore rule parsing and fast path glob matching.
 - **`internal/render`**: Windowed Chroma syntax highlighting, markdown rendering, and diff coloring.
@@ -129,6 +129,12 @@ px0 is structured into decoupled core files and modular `internal/` packages:
 | `/api/lsp/def`        | `GET`  | Go-to-Definition via LSP (`?path=...&line=...&col=...`)                 | JSON array of target locations             |
 | `/api/lsp/refs`       | `GET`  | Find References via LSP                                                 | JSON array of reference locations          |
 | `/api/lsp/calls`      | `POST` | Incoming/outgoing call hierarchy tree expansion                         | JSON array of `CallNode` objects           |
+| `/api/lsp/impl`       | `GET`  | Implementations and overrides of a Java symbol                          | JSON (`{hits, ...}`)                       |
+| `/api/lsp/super`      | `GET`  | The method or type a Java declaration overrides or extends              | JSON (`{hits, ...}`)                       |
+| `/api/lsp/types`      | `GET`  | One level of a Java type hierarchy                                      | JSON (`{nodes}`)                           |
+| `/api/lsp/markers`    | `GET`  | Gutter icons for a Java file                                            | JSON (`{markers}`)                         |
+| `/api/lsp/classes`    | `GET`  | Java classes by name, libraries included                                | JSON (`{classes}`)                         |
+| `/api/lsp/library`    | `GET`  | Opens a library class found by `/api/lsp/classes`                       | JSON (`{path, line}`)                      |
 | `/api/lsp/symbols`    | `GET`  | Document symbols extracted via LSP                                      | JSON array of LSP symbols                  |
 | `/api/lsp/hover`      | `GET`  | Type signature and markdown doc hovercard info                          | JSON (`{contents: ...}`)                   |
 | `/api/lsp/diagnostics`| `GET`  | Diagnostics published for file (`?path=...`)                            | JSON array of `LSPDiagnostic` objects      |
@@ -168,6 +174,25 @@ px0 is structured into decoupled core files and modular `internal/` packages:
 | `/api/forge/connect`  | `POST` | Test and persist forge API access token                                 | JSON (`{ok, user, host}`)                  |
 | `/api/session`        | `GET` / `POST` | Load or persist workspace UI session state (tabs, scroll, drafts) | JSON session data                        |
 
+### Workbench endpoints
+
+The workbench ([`workbench.go`](../../workbench.go)) is a separate server with its own routes. See [Workbench Internals](workbench.md).
+
+| Endpoint | Method | Purpose |
+| :--- | :--- | :--- |
+| `/w/<id>/*` | any | Proxy to the workspace's own px0 process |
+| `/api/wb/ping`, `/api/wb/state` | `GET` | Check for a running workbench; the project list with its live states |
+| `/api/wb/browse`, `/api/wb/complete` | `GET` | List folders; complete a typed path |
+| `/api/wb/open`, `/api/wb/stop` | `POST` | Open or close a workspace |
+| `/api/wb/add`, `/api/wb/pin`, `/api/wb/remove` | `POST` | Change the project list |
+| `/api/wb/git` | `POST` | Start Twig for a project |
+| `/api/wb/app/start`, `/api/wb/app/stop` | `POST` | Start or stop a project's app |
+| `/api/wb/app/log` | `GET` | New lines of an app's log |
+| `/api/wb/services` | `GET` | Homebrew services and Docker containers |
+| `/api/wb/services/action` | `POST` | Start, stop or restart a service |
+| `/api/wb/services/log` | `GET` | The end of a service's log |
+| `/api/metrics`, `/api/settings` | `GET`, `POST` | Summed process metrics; the color theme |
+
 ## 4. Memory Management & Proactive Scavenging
 
 Even though Go's garbage collector frees unreferenced heap objects rapidly, the Go runtime does not immediately release physical memory pages back to the host operating system. In high-churn CLI sessions (such as searching a 50,000-file repository), the process resident set size (RSS) could appear inflated long after the search completes.
@@ -203,9 +228,9 @@ func (s *Server) scavenge() {
 
 ### Client-Server Memory Split & Total Footprint
 
-Because px0 uses a client-server architecture rather than embedding Electron:
+Because Javelin uses a client-server architecture rather than embedding Electron:
 - **Host Server**: The Go backend daemon occupies ~20–30 MB RSS, handling indexing, symbol discovery, regex search, and git operations.
-- **Client Browser Tab**: The frontend web client runs in the user's existing browser, allocating ~80–150 MB for the DOM, V8 runtime, and GPU compositing. Memory is kept strictly bounded because px0's bespoke virtualized scroller mounts only ~60 active rows regardless of file size.
+- **Client Browser Tab**: The frontend web client runs in the user's existing browser, allocating ~80–150 MB for the DOM, V8 runtime, and GPU compositing. Memory is kept strictly bounded because Javelin's bespoke virtualized scroller mounts only ~60 active rows regardless of file size.
 - **Combined Impact**: Total system footprint is ~100–180 MB (~85–90% lower than the ~1,400 MB footprint of desktop Electron IDEs). On remote devboxes and containers, the host pays strictly the ~20–30 MB server cost.
 
 ### Gzip Buffer Pooling
@@ -221,7 +246,7 @@ var gzipPool = sync.Pool{New: func() any {
 
 ## 5. Security Model & Path Sandboxing
 
-Because px0 exposes a local HTTP server that can display source files and interact with local tools, strict boundary constraints are enforced.
+Because Javelin exposes a local HTTP server that can display source files and interact with local tools, strict boundary constraints are enforced.
 
 ### Path Resolution (`safePath` & `resolvePath`)
 
@@ -242,7 +267,7 @@ When navigating code via LSP Go-to-Definition, targets often reside outside the 
 
 ### Origin Verification for Installers
 
-The `/api/lsp/install` and `/api/lsp/start` endpoints execute shell commands (e.g., `go install ...` or `npm install -g ...`), and the `/api/agent/*` mutations run a coding harness. To guard against cross-origin attacks (such as a malicious website triggering command execution via JavaScript fetch while px0 is running in the background):
+The `/api/lsp/install` and `/api/lsp/start` endpoints execute shell commands (e.g., `go install ...` or `npm install -g ...`), and the `/api/agent/*` mutations run a coding harness. To guard against cross-origin attacks (such as a malicious website triggering command execution via JavaScript fetch while Javelin is running in the background):
 
 1. The request method must be `POST`.
 1. The request `Origin` header must match the request `Host` header.
@@ -261,14 +286,14 @@ The `/api/lsp/install` and `/api/lsp/start` endpoints execute shell commands (e.
 - `connect-src 'self';` (prevents exfiltration to third-party endpoints)
 - `object-src 'none';`
 - `base-uri 'self';` (allows `<base href="...">` routing while preventing base-tag hijacking)
-- `frame-ancestors 'none';` (guards against clickjacking)
+- `frame-ancestors 'none';` (guards against clickjacking; the workbench proxy relaxes it to `'self'` so a project tab can show the workspace)
 - `form-action 'none';`
 
 The pinned Mermaid browser runtime is fetched on demand at runtime and cached under the user cache directory (`~/.px0/cache/vendor/` or `$XDG_CACHE_HOME/px0/vendor/`). When a Markdown preview containing a Mermaid fence is rendered, the frontend requests `/static/vendor/mermaid-12.0.0.min.js`, which `server.go` serves same-origin from the local cache (downloading and caching from the pinned CDN release on first use if absent). This keeps the compiled executable lean while satisfying the strict same-origin `'self'` CSP, preventing exfiltration, and preserving full offline capability for subsequent sessions.
 
 ### Binary Size Optimization & Packaging Footprint
 
-px0 employs several complementary strategies to maintain an ultra-lean binary footprint (~12 MB) without runtime packing or startup overhead:
+Javelin employs several complementary strategies to maintain an ultra-lean binary footprint (~16 MB) without runtime packing or startup overhead:
 
 1. **Compile-time Trimming & Stripping**: Binaries are built with `-trimpath` and `-ldflags="-s -w"`, removing host filesystem paths, symbol tables, and DWARF debug sections.
 2. **Runtime Offloading of Heavy Vendor Assets**: Bulky third-party vendor assets (such as the 1.6 MB gzipped / 4 MB uncompressed Mermaid diagramming bundle) are excluded from `go:embed`. Instead, they are downloaded on-demand and cached in volatile/persistent user storage outside the repository, served via same-origin streaming handlers.
@@ -276,5 +301,7 @@ px0 employs several complementary strategies to maintain an ultra-lean binary fo
 4. **Standard Executable Integrity**: Executables are distributed as native, unpacked binaries rather than using runtime packers (e.g., UPX), preventing antivirus false positives, ensuring compatibility across all platforms (macOS Gatekeeper, OpenBSD W^X, BSDs, Windows ARM64), and enabling the operating system to share read-only executable pages across multiple running processes.
 
 ### Self-Update Integrity
+
+In this fork the updater is off by default, because the releases it installs are px0's and lack Javelin's changes. `PX0_REPO` names another repository to update from.
 
 Before `px0 --update` executes or installs a release binary, it verifies the download against the SHA-256 digest in that release's `checksums.txt` asset. Missing, malformed, or mismatched checksum data aborts the update without replacing the current executable.

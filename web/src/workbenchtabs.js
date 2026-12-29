@@ -5,7 +5,7 @@
 // it is looked at.
 import { $, esc } from './state.js';
 
-const TABS_KEY = 'Javelin:workbench-tabs';
+const TABS_KEY = 'px0:workbench-tabs';
 const VIEWS = ['code', 'git', 'app'];
 const LABEL = { code: 'Code', git: 'Git', app: 'App' };
 
@@ -34,6 +34,8 @@ export function openTab(id, view) {
   if (view) t.view = view;
   activate(id);
 }
+
+export const showProjects = () => activate('');
 
 function activate(id) {
   active = tabs.some(t => t.id === id) ? id : '';

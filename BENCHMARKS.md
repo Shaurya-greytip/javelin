@@ -1,8 +1,11 @@
 # Performance Benchmarks & Methodology
 
+> [!NOTE]
+> These figures were measured by the px0 project on px0 itself. They have not been measured again for Javelin. They also leave out jdtls, which Javelin allows up to 1 GB of heap for each Java project.
+
 ## 1. Requirements
 
-- Go 1.24+: To build the target binary.
+- Go 1.25+: To build the target binary.
 - Git: Required only for `--clone`.
 - System Utilities: `curl`, `awk`, `find`, `du`, `python3` (standard on Linux and macOS).
 - Disk Space: ~3 GB for the standard multi-repository corpus.

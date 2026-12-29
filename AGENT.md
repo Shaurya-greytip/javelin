@@ -1,6 +1,6 @@
 # Operational Guidelines for AI Agents
 
-Welcome agent! This document contains essential instructions and workflows for working productively and quickly in `px0`.
+Welcome agent! This document contains essential instructions and workflows for working productively and quickly on Javelin, a Java-focused fork of [px0](https://github.com/px0-ai/px0). The product is called Javelin. The command, Go module, settings folder and repository are still `px0`; do not rename those.
 
 ---
 
@@ -17,6 +17,7 @@ To keep iteration fast and avoid unnecessary delays:
 | **Frontend Bundle** | `make web` or `node scripts/build-web.js` | **<50ms** | Run whenever modifying files under `web/src/`. |
 | **Build Binary** | `make build` | **~2s** | Bundles frontend (`web/app.js`) and compiles local `./px0` binary. |
 | **Fast Verification** | `make check` or `go test -short ./...` | **~7s** | Runs frontend validation, asset bundling, and fast Go unit tests. |
+| **Mac App** | `make app` | **~15s** | Builds `./px0` and `dist/Javelin.app`. Needs Apple's command line tools. |
 | **Full Test Suite** | `make test` or `go test ./...` | **~20s** | Run once all changes are done; iterate until all tests pass before concluding. |
 | **Subsystem Verification** | `make verify` or `./scripts/test-bench.sh --fast` | **~15s** | Verifies 100% package test/benchmark coverage + statement coverage. |
 | **Full Verification & Bench**| `make verify-all` or `./scripts/test-bench.sh` | **~45s** | Comprehensive verification running all tests, coverage, and micro-benchmarks. |
@@ -53,6 +54,12 @@ Whenever introducing a new Go package or subsystem, you must add both a `*_test.
 
 ---
 
+`scripts/test-bench.sh` needs bash 4 or newer, and macOS ships 3.2. Install one with `brew install bash`, or run `go test -cover ./...` instead.
+
+`npm test` and part of `make check` need Bun. Without it, run `node --test web/src/*.test.js`. Two of those tests cannot pass here: `flowgraph.test.js` uses Bun's own test module, and one tips test reads a file from px0's website repository.
+
+---
+
 ## 2. Codebase Organization
 
 - **Backend Architecture**: Core HTTP/workspace orchestration lives in the root package (`package main`), while self-contained subsystems live in `internal/` packages:
@@ -67,6 +74,10 @@ Whenever introducing a new Go package or subsystem, you must add both a `*_test.
   - [`internal/ui/`](internal/ui/): Terminal styling, ANSI status logging, spinners, and OS-specific TTY detection
   - [`internal/update/`](internal/update/): Self-update version checking, binary download, and atomic replacement
   Assets are statically embedded via `//go:embed` in `server.go`.
+- **Added in this fork** (all in the root package):
+  - `java*.go`: Java navigation through jdtls, with a source-only mode for projects whose build does not import
+  - `workbench_run.go`, `workbench_git.go`, `workbench_services.go`: running Spring Boot apps, the Twig view, and Homebrew and Docker services
+  - `desktop.go` and [`mac/`](mac/): the Mac app
 - **Frontend Architecture**: Modular ES modules reside in [`web/src/`](web/src/) and are bundled into [`web/app.js`](web/app.js) via [`scripts/build-web.js`](scripts/build-web.js). Checked via [`scripts/check-web.js`](scripts/check-web.js).
 - **Benchmark Corpus**: Heavy repositories for benchmarking live in `../bench-repos` (outside the project root) to keep workspace searches and indexers fast.
 - **Detailed Map**: For a complete file catalog and UI element mapping, see [`docs/agents/README.md`](docs/agents/README.md).
@@ -79,6 +90,8 @@ Whenever introducing a new Go package or subsystem, you must add both a `*_test.
 2. **Zero Runtime Dependencies**: The output must remain a single, standalone static binary. No CGO, no Node.js runtime requirement for the user, no external databases.
 3. **No Workspace Litter**: `px0` never creates `.px0/` folders or cache files inside a workspace tree. Persistent configuration and thread transcripts live in `$XDG_CONFIG_HOME/px0/` or `~/.px0/`; per-workspace session files (PR review drafts) and the workbench store live in `$XDG_STATE_HOME/px0/` or `~/.px0/`.
 4. **Fast & Non-Blocking**: Operations must remain responsive. All background tasks, network calls, and git operations must respect timeouts and set `GIT_TERMINAL_PROMPT=0`.
+5. **Touch Only Chosen Folders**: Do not look inside folders the user has not picked. macOS asks permission for each guarded folder, so code that lists the home folder must check `askFirst` in `workbench.go`.
+6. **Nothing Hardcoded About Services**: The Services panel shows what `brew` and `docker` report. Do not add a list of services or a config file for them.
 
 ---
 
@@ -90,9 +103,7 @@ Whenever introducing a new Go package or subsystem, you must add both a `*_test.
   - Major architectural patterns -> [`docs/internals/`](docs/internals/)
   - User features -> [`docs/features/`](docs/features/)
 - **Keeping Tips & Tricks Updated**: Whenever rolling out an important user-facing feature, shortcut, command, or workflow improvement:
-  - Add a concise, helpful tip entry to both:
-    1. [`../web/public/tips.json`](../web/public/tips.json): Served publicly at `https://px0.ai/tips.json`.
-    2. [`web/src/tips-util.js`](web/src/tips-util.js): Built-in offline fallback in `DEFAULT_TIPS`.
+  - Add a concise, helpful entry to `DEFAULT_TIPS` in [`web/src/tips-util.js`](web/src/tips-util.js).
   - Tips use the standard schema:
     ```json
     {

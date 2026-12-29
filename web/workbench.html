@@ -50,6 +50,7 @@
                    aria-label="Folder of your local clone" aria-autocomplete="list" aria-controls="wb-clone-suggest">
             <ul id="wb-clone-suggest" class="wb-suggest" role="listbox" hidden></ul>
           </div>
+          <button id="wb-clone-pick" type="button" class="wb-btn">Choose…</button>
           <button type="submit" class="wb-btn wb-primary">Use this clone</button>
         </form>
         <p class="wb-clone-actions">
@@ -66,10 +67,12 @@
             <span id="wb-recent-h">Projects</span>
             <span class="panel-actions">
               <button id="wb-cwd" type="button" class="wb-link" hidden></button>
+              <button id="wb-add" type="button" class="wb-link" title="List every Maven and Gradle project in a folder, without opening them">Add projects…</button>
+              <button id="wb-pick" type="button" class="wb-link">Open…</button>
             </span>
           </header>
           <ul id="wb-recent" class="wb-list"></ul>
-          <p id="wb-recent-empty" class="wb-empty" hidden>Nothing opened yet. Paste a pull request URL above, or pick a folder.</p>
+          <p id="wb-recent-empty" class="wb-empty" hidden>Nothing opened yet. Click Open… to choose a project folder, or paste a path or pull request URL above.</p>
         </section>
 
         <!-- Filled from the brew and docker commands (workbenchservices.js). -->
@@ -90,11 +93,13 @@
         </section>
         </div>
 
-        <section class="wb-panel" aria-labelledby="wb-browse-h">
+        <!-- Hidden until a folder is to be picked; the Mac app uses its own picker. -->
+        <section id="wb-browse" class="wb-panel" aria-labelledby="wb-browse-h" hidden>
           <header class="panel-head">
             <span id="wb-browse-h">Browse</span>
             <span class="panel-actions">
               <label class="wb-check" title="Show hidden folders"><input id="wb-hidden" type="checkbox"> hidden</label>
+              <button id="wb-browse-close" type="button" class="wb-link">Close</button>
             </span>
           </header>
           <div class="wb-crumbs">
@@ -102,7 +107,7 @@
               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
             </button>
             <span id="wb-path" class="wb-path"></span>
-            <button id="wb-add" type="button" class="wb-btn" title="List the Maven and Gradle projects in this folder, without opening them">Add projects</button>
+            <button id="wb-add-here" type="button" class="wb-btn" title="List the Maven and Gradle projects in this folder, without opening them">Add projects</button>
             <button id="wb-open-here" type="button" class="wb-btn wb-primary">Open this folder</button>
           </div>
           <ul id="wb-dirs" class="wb-list wb-dirs"></ul>

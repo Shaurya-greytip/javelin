@@ -1,116 +1,133 @@
-# Review Workbench
+# Workbench
 
-Running `px0` with no arguments opens the **workbench**: one page for opening any directory on the machine or any pull request, and for getting back to what you opened before.
+The workbench is Javelin's main window. It lists your projects, opens them as tabs, runs their apps, and controls Homebrew services and Docker containers. The Mac app opens it, and so does running `px0` with no arguments.
 
 ---
 
-## Opening things
+## Open a project
 
-- **Type a path or paste a PR URL** into the box at the top and press Enter. Paths may be absolute, relative to the directory px0 was started in, or start with `~`. A path to a file opens its repository.
-- **Folder completion.** As you type a path, folders whose names start with what you typed (ignoring case) are listed below the box, with a `git` tag on repositories. Press **Tab** (or click) to complete into the highlighted folder and list what is inside it, **↑/↓** to choose, **Enter** to open, **Esc** to dismiss. Hidden folders are listed once you type the leading dot. The Browse panel follows along.
-- **Browse** the filesystem on the right. Folders that are git repositories carry a `git` tag. Click a folder to go into it, use **Open** on its row, or **Open this folder** for the one you are in. Tick **hidden** to list dot-folders.
-- **Open \<cwd\>** opens the directory px0 was started in, which is what a bare `px0` did before the workbench.
-- **Recent** lists every directory and pull request opened before, most recent first, including ones opened directly with `px0 <dir>` or `px0 <pr-url>`. Click a row to reopen it; Cmd/Ctrl-click opens it in a new tab.
+Javelin opens on your project list. It looks inside a folder only after you choose it.
 
-Each workspace opens at its own address, `/w/<id>/`, on the workbench's port. The address is stable, so a bookmarked or reloaded review simply reopens. The ▦ button in the explorer header leads back to the workbench.
+- **Open…** picks a project folder. The Mac app shows the Mac's folder picker, also in **File > Open…**. In a browser, a **Browse** panel appears instead.
+- **Add projects…** picks a folder and adds every Maven and Gradle project directly inside it to the list, without opening them.
+- **Type a path or paste a pull request URL** in the box at the top and press Enter. Paths can be absolute, relative to the folder Javelin was started in, or start with `~`. A path to a file opens its repository.
+- **Complete a path.** Matching folders are listed as you type, with a `git` tag on repositories. **Tab** completes the highlighted folder, **↑/↓** choose, **Enter** opens and **Esc** closes the list. Type a leading dot to list hidden folders.
+- **Open \<folder\>**, at the top of **Projects**, opens the folder you ran `px0` in. It is hidden when that is your home folder.
 
-## Managing the list
+## Project list
 
-Hover a row for its actions:
+**Projects** lists the folders and pull requests you have opened or added, most recent first. Click a row to open it as a tab. `Cmd/Ctrl`-click opens it in a separate browser tab.
 
-| Action | Effect |
+Hover over a row for more:
+
+| Button | Effect |
 | :--- | :--- |
-| ☆ / ★ | Pin to the top of the list, or unpin. Pinned entries are never dropped. |
-| ■ | Stop the running workspace and free its memory. Opening it again restarts it. |
-| ✕ | Stop it and remove it from the list. |
+| ☆ / ★ | Pin to the top of the list, or unpin. Pinned projects are never dropped. |
+| ■ | Close the workspace and free its memory. Opening it again restarts it. |
+| ✕ | Close it and remove it from the list. Nothing is deleted from disk. |
 
-A status dot shows workspaces that are **running**, **starting**, or **failed** (hover for the error). Up to 50 unpinned entries are kept.
-
----
-
-## Keyboard Shortcuts & Controls
-
-| Shortcut / Control | Context | Action |
-| :--- | :--- | :--- |
-| `/` | Workbench Page | Focus the path / PR URL input box |
-| `Tab` | Path Input | Complete into the highlighted folder suggestion |
-| `↑` / `↓` | Path Suggestions | Navigate up / down through folder suggestions |
-| `Enter` | Path Input / Suggestion | Open the entered folder, PR URL, or highlighted suggestion |
-| `Esc` | Path Suggestions / Theme | Dismiss folder suggestions or restore previous theme |
-| `Cmd/Ctrl + Click` | Recent Workspaces | Open workspace in a new browser tab |
-| `☆` / `★` | Workspace Row | Pin workspace to the top of the list, or unpin |
-| `■` | Workspace Row | Stop running workspace child process and free RAM |
-| `✕` | Workspace Row | Stop workspace and remove from list |
-| `▦` | Workspace Header | Return to the Review Workbench from any open workspace |
-| `Palette button` / `Arrow keys` | Status Bar | Preview and select workbench color theme |
-
-## Pull requests
-
-A pull request always opens as a `git worktree` of a local clone of its repository: a separate checkout that shares the clone's history, so opening a PR costs a checkout and never a fresh clone. The PR is checked out again each time it is opened, so it is always current, and the worktree is removed when the workspace stops. Your clone's own branch and working tree are not touched. Unsubmitted review drafts are kept across reopenings.
-
-The first time you open a PR of a repository, px0 finds the clone:
-
-1. a clone you used for that repository before;
-2. one of your recent folders, or the folder px0 was started in;
-3. a quick scan (a few levels deep, at most 1.5 seconds) of the usual code folders in your home directory (`~/workspace`, `~/code`, `~/src`, `~/projects`, `~/dev`, `~/repos`, `~/go/src/github.com`, ...) and the folders around your recent ones.
-
-A clone matches when any of its remotes (`origin`, `upstream` for a fork, or another) points at the PR's repository. The clone is remembered, so every later PR of that repository opens straight away.
-
-If no clone is found, the page asks. You can **use your clone**: type its path (with folder completion) or browse to it and press **Use as clone**. Or you can **let px0 clone it**: px0 makes one partial clone under `~/.px0/repos/<owner>/<repo>`, without a checkout of its own, and reuses it for every later PR of that repository.
-
-A plain `px0 <pr-url>` run outside the repository uses the remembered clone too.
-
-If a pull request cannot be opened (a typo in the URL, no access), the page explains why and the entry is left out of the list.
-
-## Status bar and themes
-
-The bottom bar matches the app's: logo and version, the number of running workspaces, and the **CPU · RAM · LSP** chip. Here the chip shows the workbench and every running workspace added together; click it for a breakdown by process. The palette button opens the theme list. Arrow keys preview a theme, Enter or a click keeps it, and Esc restores the one you had. The choice is saved to settings, so the workspaces use it too.
-
-## Resources
-
-Every workspace runs as its own px0 process with its own index and language servers. A workspace that has had no open tab for 30 minutes is stopped to free its memory; it restarts the next time it is opened. Stopping the workbench (Ctrl-C) stops every workspace and removes their PR checkouts.
-
-Running `px0` again while a workbench is already running opens the existing one instead of starting a second.
-
-## Security
-
-The workbench can list and open **any directory the px0 process can read**. On the default `-host 127.0.0.1` that is only you. With `-host 0.0.0.0`, anyone who can reach the address can browse the machine's folders and open any of them for reading and editing, and px0 prints a warning saying so. Expose it only over networks you trust. The same DNS rebinding and same-origin checks as the rest of px0 apply.
-
-## Where state lives
-
-What you opened, and which clone each repository's PRs use, is saved in `$XDG_STATE_HOME/px0/workbench.json`, falling back to `~/.px0/workbench.json`. Clones px0 makes live in `repos/` beside it. Nothing is written inside your repositories, apart from the temporary worktree registrations and `refs/px0/*` refs that px0 already uses for PR review and removes on exit.
-
-## Flags
-
-The workbench passes `-no-lsp`, `-no-git`, `-no-agent`, `-no-telemetry` and `-agent` on to every workspace it opens. `-host`, `-port`, `-base-path` and `-no-open` apply to the workbench itself. To open the current directory directly, as before, run `px0 .`.
+The list keeps 50 unpinned projects. A project that is starting or has failed says so on its row; hover over the label for the error.
 
 ## Project tabs
 
-Projects opened from the workbench become tabs in one window. Each tab switches between:
+Each open project is a tab with up to three views:
 
-- **Code**: the px0 workspace. It loads when first shown, and closing the tab stops it.
-- **Git**: Twig, a separate small Git client. px0 looks for it in `$PX0_TWIG`, on the `PATH`, in a `twig` folder next to px0's own, then inside the Mac app.
-- **App**: start, stop and the live log of the project's Spring Boot app.
+| View | Shows |
+| :--- | :--- |
+| **Code** | The project's files, search, diffs and navigation. |
+| **Git** | Twig, a separate small Git client. |
+| **App** | Start, stop and the live log of the project's Spring Boot app. |
 
-`Cmd/Ctrl+Alt+]` and `[` switch tabs. `Cmd/Ctrl`-click a project to open it in a browser tab of its own.
+- `Cmd/Ctrl+Alt+]` and `Cmd/Ctrl+Alt+[` switch tabs.
+- Closing a tab stops that workspace. A running app keeps running.
+- A view loads the first time you show it.
+- Pull requests have only the **Code** view.
 
-## Running apps
+Javelin looks for Twig in this order: the `PX0_TWIG` environment variable, your `PATH`, a `twig` folder beside the px0 folder, inside `Javelin.app`, then `Twig.app` in Applications. Without Twig, the **Git** view says so and the rest works.
 
-Maven and Gradle projects have a **Start** button, which runs `spring-boot:run` or `bootRun` without opening the project. **Add projects** lists every Maven and Gradle project in the browsed folder.
+## Run apps
 
-- The project needs a Maven or Gradle wrapper, or the tool on your `PATH`. px0 picks a JDK the build supports.
-- Apps inherit px0's environment, so `SPRING_PROFILES_ACTIVE=dev px0` applies to all of them.
-- A project with several applications is not started. Add the folder of the one to run instead.
-- Apps stop when px0 stops. They can only be started from the computer px0 runs on.
+Maven and Gradle projects have a **Start** button. It runs `spring-boot:run` or `bootRun` without opening the project. Once the app is up, its row shows the port, and **Visit** opens it.
+
+- The project needs its own Maven or Gradle wrapper, or the tool on your `PATH`.
+- Javelin picks the JDK. Gradle gets the newest installed one its version supports. Maven gets the oldest one that is new enough for the project.
+- Apps inherit Javelin's environment. For example, `SPRING_PROFILES_ACTIVE=dev px0` applies to all of them.
+- If a project contains several applications, add the folder of the one you want to run.
+- If an app fails to start, its row gives the reason and **Log** has the rest.
+- Quitting Javelin stops every app it started.
 
 ## Services
 
-The **Services** panel lists Homebrew services and Docker containers, with **Start**, **Stop**, **Restart** and **Log**. There is nothing to configure: the list is whatever `brew services list` and `docker ps --all` report, and the buttons run the same commands you would. Containers of one Compose project are grouped, with **Start all** and **Stop all**.
+**Services** lists your Homebrew services and Docker containers, with **Start**, **Stop**, **Restart** and **Log**. There is nothing to configure: the list is what `brew services list` and `docker ps --all` report, and the buttons run the matching commands.
 
-- As with the command, `brew services start` also starts the service at login, and `stop` ends that.
-- If the Docker engine is off, **Start Docker** opens the Docker app (macOS).
-- Compose projects appear once their containers have been created with `docker compose up`.
+- **Homebrew:** starting a service also makes it start when you log in, and stopping it ends that. This is how `brew services` works.
+- **Docker Compose:** containers of one project are grouped, with **Start all** and **Stop all**. A project appears once `docker compose up` has created its containers.
+- **Docker is off:** **Start Docker** opens the Docker app (macOS).
+- The list refreshes every 30 seconds. **Refresh** does it now.
+
+Quitting Javelin does not stop services.
 
 ## Mac app
 
-`make app` builds `dist/Javelin.app`: the workbench in its own window, with the tabs in the title bar. It needs Apple's command line tools. `Cmd+W` closes a project tab. px0 itself runs only while the window is open.
+`make app` builds `dist/Javelin.app`, which shows the workbench in its own window with the tabs in the title bar. It uses the web view built into macOS, so there is no browser to install or bundle.
+
+- `Cmd+W` closes the project tab, or the window when no project is open.
+- Your tabs come back the next time you open the app.
+- Links to other sites open in your browser.
+- Javelin runs only while the window is open. If quitting would stop an app or lose unsaved changes, it asks first.
+- macOS may ask for access to your Desktop, Documents or Downloads folder if a project on your list is there. Javelin has no use for your music, photos or movies, so choose **Don't Allow** if it ever asks for those.
+
+## Pull requests
+
+A pull request opens as a `git worktree` of your local clone: a separate checkout that shares the clone's history. It is checked out again each time you open it, so it is current, and removed when the workspace closes. Your clone's branch and files are not touched. Unsubmitted review drafts are kept.
+
+The first time you open a pull request of a repository, Javelin looks for the clone in this order:
+
+1. A clone you used for that repository before.
+2. Your listed folders, and the folder Javelin was started in.
+3. A quick scan of the usual code folders in your home directory (`~/workspace`, `~/code`, `~/src`, `~/projects`, `~/dev`, `~/repos`, `~/go/src/github.com` and others) and the folders around your listed ones. It takes at most 1.5 seconds. On a Mac, it enters Desktop, Documents and Downloads only if a listed project is there.
+
+A clone matches when any of its remotes points at the repository. Javelin remembers it for later pull requests, including ones opened with `px0 <pr-url>`.
+
+If there is no clone, the page asks. Give the path of yours and press **Use this clone**, or pick it with **Choose…**. Or press **Let Javelin clone it**, which makes one partial clone in `~/.px0/repos/<owner>/<repo>` and reuses it.
+
+If a pull request cannot be opened, the page explains why and leaves it off the list.
+
+## Keyboard shortcuts
+
+| Shortcut | Where | Action |
+| :--- | :--- | :--- |
+| `/` | Project list | Go to the path box |
+| `Tab` | Path box | Complete the highlighted folder |
+| `↑` / `↓` | Path box | Choose a folder |
+| `Enter` | Path box | Open the path, URL or highlighted folder |
+| `Esc` | Path box, theme list | Close the list; a previewed theme is undone |
+| `Cmd/Ctrl+Click` | Project row | Open in a separate browser tab |
+| `Cmd/Ctrl+Alt+]` / `[` | Anywhere | Next or previous tab |
+| `Cmd+W` | Mac app | Close the tab |
+
+## Status bar and themes
+
+The bottom bar shows the version, how many workspaces are running, and their combined CPU and memory. Click the CPU and memory figures for a breakdown. The palette button lists the themes: arrow keys preview one, Enter keeps it and Esc undoes it. Workspaces use the same theme.
+
+## Memory
+
+Each workspace is its own px0 process, with its own index and language servers. A workspace nobody has open is stopped after 30 minutes and restarts when you open it again. Quitting the workbench stops them all and removes their pull request checkouts.
+
+If a workbench is already running, a second `px0` opens that one instead.
+
+## Security
+
+On the default address, `127.0.0.1`, only this computer can reach the workbench. With `-host 0.0.0.0`, anyone who can reach the address can list the computer's folders and open any that px0 can read, for reading and editing. Javelin prints a warning when you do this. Use it only on networks you trust.
+
+Apps and services can be controlled, and their logs read, only from the computer Javelin runs on.
+
+## Where things are kept
+
+The project list and remembered clones are in `workbench.json`, in `$XDG_STATE_HOME/px0/` if that variable is set and `~/.px0/` otherwise. Clones Javelin makes are in `repos/` beside it. Inside your repositories, Javelin adds only the temporary worktree entries and `refs/px0/*` refs that pull requests need.
+
+## Flags
+
+`-no-lsp`, `-no-git`, `-no-agent`, `-no-telemetry` and `-agent` apply to every workspace the workbench opens. `-host`, `-port`, `-base-path` and `-no-open` apply to the workbench itself. To open a folder without the workbench, run `px0 <folder>`.
+
+For how it works inside, see [Workbench Internals](../internals/workbench.md).

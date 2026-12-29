@@ -120,6 +120,35 @@ export const DEFAULT_TIPS = [
     shortcut: "F12"
   },
   {
+    id: "java-navigation",
+    title: "Jump Through Java Code",
+    category: "Navigation",
+    tag: "Java",
+    content: "Press **`Cmd/Ctrl + Alt + B`** to go to an implementation, **`Cmd/Ctrl + U`** for the super method, and **`Ctrl + H`** for the type hierarchy. The ↑ and ↓ icons beside a method do the same.",
+    shortcut: "Mod+Alt+B"
+  },
+  {
+    id: "java-broken-build",
+    title: "Navigation Without a Working Build",
+    category: "Navigation",
+    tag: "Java",
+    content: "If Maven or Gradle cannot import a project, you can still navigate its own source. Click **LSP** in the status bar to see why the import failed."
+  },
+  {
+    id: "run-apps",
+    title: "Run Apps Without Opening Them",
+    category: "Workbench",
+    tag: "Apps",
+    content: "Click **Start** beside a Maven or Gradle project to run its Spring Boot app. **Add projects…** lists every project in a folder at once."
+  },
+  {
+    id: "services-panel",
+    title: "Homebrew and Docker Services",
+    category: "Workbench",
+    tag: "Services",
+    content: "The **Services** panel starts and stops Homebrew services and Docker containers, and shows their logs. It lists whatever `brew` and `docker` report."
+  },
+  {
     id: "call-trails",
     title: "Trace Call Trails",
     category: "Navigation",
@@ -219,10 +248,10 @@ export const DEFAULT_TIPS = [
   },
   {
     id: "review-workbench",
-    title: "Multi-Workspace Workbench",
+    title: "Several Projects in One Window",
     category: "Workbench",
     tag: "Workbench",
-    content: "Run `px0` with no arguments to launch the Review Workbench. Quickly reopen recent workspaces, pin favorite projects, or open new PR URLs from a single port."
+    content: "Every project you open is a tab with **Code**, **Git** and **App** views. Press **`Cmd/Ctrl + Alt + ]`** or **`[`** to switch between them."
   },
   {
     id: "remote-dev",

@@ -1,8 +1,8 @@
-# px0 Internal Architecture & Design Documentation
+# Javelin Internal Architecture & Design Documentation
 
-Welcome to the internal engineering documentation for px0, an ultra-lightweight, zero-config code reader and navigator that delegates edits to the user's coding agent, packaged as a single statically-linked binary (~3.5 MB).
+Welcome to the internal engineering documentation for Javelin, an ultra-lightweight, zero-config code reader and navigator that delegates edits to the user's coding agent, packaged as a single statically-linked binary (~16 MB).
 
-This directory contains in-depth technical write-ups explaining how px0 achieves sub-millisecond startup, instantaneous file navigation, deep code intelligence, and a minimal memory footprint (~20–30 MB RSS) across codebases containing tens of thousands of files.
+This directory contains in-depth technical write-ups explaining how Javelin achieves sub-millisecond startup, instantaneous file navigation, deep code intelligence, and a minimal memory footprint (~20–30 MB RSS) across codebases containing tens of thousands of files.
 
 ## 1. Subsystem Architecture Map
 
@@ -66,10 +66,10 @@ The internal documentation is modularized into the following focused guides:
 - [Fuzzy Path Matching](fuzzy-search.md): Two-pass bounded search algorithm ($O(N)$ scan time matching dynamic programming ranking accuracy), weighted scoring matrix, and parallel query slicing.
 - [Workspace Search & Symbol Extraction](workspace-search.md): Multi-core parallel grep, buffer reuse (`workBuf`), whole-file rejection fast paths (`bytes.Contains`), smart snippet elision (`{Pre, Mid, Post}`), and regex outline extraction.
 - [Windowed Syntax Highlighting](syntax-highlighting.md): Solving Chroma lexer bottlenecks with viewport-based windowing (`hlChunk = 1000`), byte-capping (`512 KB`), dual-tier tokenization (instant inexact window + background exact pass), and byte-budgeted LRU caching.
-- [Language Server Protocol (LSP) Architecture](lsp-and-intelligence.md): Lazy on-demand server lifecycle, zero-cost background binary discovery, external path boundary control, stateless call hierarchy trails, in-app installer recipes, and regex fallback.
+- [Language Server Protocol (LSP) Architecture](lsp-and-intelligence.md): Lazy on-demand server lifecycle, zero-cost background binary discovery, external path boundary control, stateless call hierarchy trails, in-app installer recipes, regex fallback, and the Java engine with its source-only mode.
 - [Git Awareness, Diffing & Stage/Commit/Push/Pull](git-integration.md): CLI shell-out architecture; status/diffing stay read-only, while the sidebar git panel's stage, commit, fast-forward-only pull, and push are explicit, click-triggered writes. Concurrent status generation with indexing, ancestor folder dirty propagation, gutter diff parsing, the client-side split/unified diff renderer, single-hunk diff staging/unstaging/discard (`/api/git/hunk`), auto-staging on commit when no files are staged, safe repository / unborn HEAD resilience, and AI-written commit messages via a file-free harness dispatch.
 - [Pull Request Review & Forge Providers](github-pr-review.md): Extensible `GitProvider` interface in `forge.go` with GitHub, GitLab, Gitea/Forgejo and Bitbucket Cloud providers, URL routing, zero-dependency REST clients, host-scoped multi-source token resolution and the Connect dialog's token check, forge-neutral git transport, merge status and merging, agent rebase onto the PR's base with force-with-lease push, animated CLI spinner, interactive merged-PR confirmation, temp-dir worktree checkout scoped to process lifetime, merge-base diffing instead of `HEAD`, fail-closed push-access gating, in-memory draft comment model, AI agent batch-apply integration, and pushing/fast-forward-pulling directly against the PR's own head branch.
-- [Review Workbench](workbench.md): What a bare `px0` serves. One child px0 per workspace behind a single-port reverse proxy, PRs as worktrees of one discovered or px0-made clone per repository, stdin-tied child lifetimes, idle stop, the holding page that restarts stopped workspaces, stable item IDs, the re-read-on-write `workbench.json` store, the single-instance lock, and the filesystem-browsing security model.
+- [Workbench](workbench.md): What a bare `px0` serves, including project tabs, the Git view, running apps, services and the Mac app. One child Javelin per workspace behind a single-port reverse proxy, PRs as worktrees of one discovered or px0-made clone per repository, stdin-tied child lifetimes, idle stop, the holding page that restarts stopped workspaces, stable item IDs, the re-read-on-write `workbench.json` store, the single-instance lock, and the filesystem-browsing security model.
 - [Harness Editing & Agent Dispatch](agent-editing.md): The optional agent flow. Starting an edit from the selection bar, right-click menu or diff view, headless invocation contract for Claude Code / Gemini CLI / Cursor Agent, inline failure output, running several edits at once with an overlap guard and an uncommitted-work guard, change detection, the cache/language-server/tab reload path, and the file-free prompt dispatch (`StartPrompt`) behind the git panel's AI commit messages.
 - [Threads](threads.md): Long-running multi-turn conversations with a harness. Native session resume for `claude` and `cursor-agent` with transcript replay for the rest, the stream-json event parser, the SSE feed and its drop-slow-subscriber rule, isolated before/after turn worktree snapshotting, turn diff review and revert (`/api/threads/revert`), the on-disk store beside `settings.json`, and why there is no overlap guard.
 
@@ -84,7 +84,7 @@ The internal documentation is modularized into the following focused guides:
 
 ### Operations & Maintenance
 
-- [Testing, Micro-Benchmarks & Subsystem Coverage](testing-and-benchmarks.md): Comprehensive testing philosophy, 100% package coverage guarantee, statement coverage metrics, over 80 Go micro-benchmarks, and the unified verification runner (`./scripts/test-bench.sh`).
-- [User Features Documentation](../features/README.md): High-level feature guides, practical workflows, and keyboard shortcuts for all px0 capabilities.
+- [Testing, Micro-Benchmarks & Subsystem Coverage](testing-and-benchmarks.md): Comprehensive testing philosophy, 100% package coverage guarantee, statement coverage metrics, 54 Go micro-benchmarks, and the unified verification runner (`./scripts/test-bench.sh`).
+- [User Features Documentation](../features/README.md): High-level feature guides, practical workflows, and keyboard shortcuts for all Javelin capabilities.
 - [AI Agent Operational Guidelines](../agents/README.md): Engineering principles for AI coding agents, mandatory documentation maintenance protocol, and frontend codebase index.
-- [Publishing & Release Guide](../../PUBLISHING.md): Step-by-step instructions for preparing, testing, and publishing new px0 releases.
+- [Publishing & Release Guide](../../PUBLISHING.md): Step-by-step instructions for preparing, testing, and publishing new Javelin releases.

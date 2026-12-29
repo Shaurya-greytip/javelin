@@ -1,8 +1,8 @@
 package main
 
 // The workbench is what a bare `px0` opens: a launcher page listing the
-// directories and pull requests opened before, with a folder browser and a box
-// for a path or PR URL. It holds no index and no language servers of its own.
+// directories and pull requests opened before, with a box for a path or PR URL
+// and, on request, a folder browser. It holds no index and no language servers of its own.
 // Every workspace opened from it runs as a child px0 process bound to
 // 127.0.0.1 on a free port under the base path /w/<id>/, and the workbench
 // reverse-proxies that path to it, so the whole thing is reachable on one port.
@@ -33,6 +33,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -830,7 +832,7 @@ func (wb *workbench) handleBrowse(w http.ResponseWriter, r *http.Request) {
 		if !isDir {
 			continue
 		}
-		out = append(out, wbEntry{Name: name, Path: full, Git: hasGitMarker(full)})
+		out = append(out, wbEntry{Name: name, Path: full, Git: !askFirst(full) && hasGitMarker(full)})
 	}
 	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
 	parent := filepath.Dir(dir)
@@ -838,6 +840,25 @@ func (wb *workbench) handleBrowse(w http.ResponseWriter, r *http.Request) {
 		parent = ""
 	}
 	writeJSON(w, map[string]any{"path": dir, "parent": parent, "git": hasGitMarker(dir) || gitAvailable(dir), "entries": out})
+}
+
+// macOS asks the user before an app may look inside these folders of the home
+// folder, and once more for each. Listing the home folder must not set that
+// off, so they are left alone until the user opens one. A search for a clone may enter
+// one that holds a project opened before.
+var (
+	mediaFolders = []string{"Music", "Pictures", "Movies", "Library"}
+	userFolders  = []string{"Desktop", "Documents", "Downloads"}
+)
+
+func homeFolder(p string, names []string) bool {
+	home, err := os.UserHomeDir()
+	return err == nil && runtime.GOOS == "darwin" && filepath.Dir(p) == filepath.Clean(home) &&
+		slices.Contains(names, filepath.Base(p))
+}
+
+func askFirst(p string) bool {
+	return homeFolder(p, mediaFolders) || homeFolder(p, userFolders) || homeFolder(filepath.Dir(p), mediaFolders)
 }
 
 // handleComplete completes the folder name being typed: q's last path
@@ -890,7 +911,7 @@ func (wb *workbench) handleComplete(w http.ResponseWriter, r *http.Request) {
 		if !isDir {
 			continue
 		}
-		out = append(out, wbEntry{Name: name, Path: typedDir + name + "/", Git: hasGitMarker(full)})
+		out = append(out, wbEntry{Name: name, Path: typedDir + name + "/", Git: !askFirst(full) && hasGitMarker(full)})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		// Exact-case prefix matches first, then alphabetical.
@@ -1492,7 +1513,7 @@ func scanForClone(ctx context.Context, roots []string, repo string) string {
 				continue
 			}
 			p := filepath.Join(n.path, e.Name())
-			if seen[p] {
+			if seen[p] || askFirst(p) {
 				continue
 			}
 			seen[p] = true
@@ -1517,7 +1538,9 @@ func scanRoots(f wbFile, cwd string) []string {
 	var roots []string
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
 		for _, r := range wbScanRoots {
-			roots = append(roots, filepath.Join(home, r))
+			if p := filepath.Join(home, r); !askFirst(filepath.Dir(p)) {
+				roots = append(roots, p)
+			}
 		}
 	}
 	for _, it := range f.Items {

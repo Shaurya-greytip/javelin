@@ -18,6 +18,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         // The page draws its tabs in the title bar and leaves room for the window buttons.
         config.userContentController.addUserScript(WKUserScript(source: "document.documentElement.classList.add('px0-desktop')", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController.add(self, name: "drag")
+        config.userContentController.add(self, name: "pick")
         web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -123,7 +124,9 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         if url.scheme == "http" || url.scheme == "https" { NSWorkspace.shared.open(url) }
     }
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
-        guard m.frameInfo.isMainFrame, let e = NSApp.currentEvent else { return }
+        guard m.frameInfo.isMainFrame else { return }
+        if m.name == "pick" { return pick(m.body as? String ?? "open") }
+        guard let e = NSApp.currentEvent else { return }
         if e.clickCount == 2 { window.performZoom(nil) } else { window.performDrag(with: e) }
     }
     func webView(_ v: WKWebView, runJavaScriptAlertPanelWithMessage m: String, initiatedByFrame f: WKFrameInfo, completionHandler: @escaping () -> Void) {
@@ -143,6 +146,25 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         a.beginSheetModal(for: window) { r in completionHandler(r == .alertFirstButtonReturn ? field.stringValue : nil) }
     }
 
+    // MARK: picking a folder
+
+    // Javelin looks into a folder only once it was picked here or typed in.
+    func pick(_ what: String) {
+        guard !origin.isEmpty, window.attachedSheet == nil else { return }
+        window.makeKeyAndOrderFront(nil)
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true
+        p.canChooseFiles = false
+        p.prompt = what == "add" ? "Add" : what == "clone" ? "Use" : "Open"
+        p.message = what == "add" ? "Choose a folder. Every Maven and Gradle project in it is added to the list." : what == "clone" ? "Choose your local clone." : "Choose a project folder."
+        p.beginSheetModal(for: window) { r in
+            guard r == .OK, let path = p.url?.path else { return }
+            self.web.callAsyncJavaScript("px0Picked(what, path)", arguments: ["what": what, "path": path], in: nil, in: .page)
+        }
+    }
+    @objc func openProject(_ sender: Any?) { pick("open") }
+    @objc func addProjects(_ sender: Any?) { pick("add") }
+
     // MARK: menu
 
     func buildMenu() {
@@ -156,6 +178,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
             bar.addItem(top)
         }
         add("Javelin", [("About Javelin", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), nil, ("Hide Javelin", #selector(NSApplication.hide(_:)), "h"), ("Quit Javelin", #selector(NSApplication.terminate(_:)), "q")])
+        add("File", [("Open…", #selector(openProject(_:)), ""), ("Add Projects…", #selector(addProjects(_:)), "")])
         add("Edit", [("Undo", Selector(("undo:")), "z"), ("Redo", Selector(("redo:")), "Z"), nil, ("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")])
         add("View", [("Reload Window", #selector(WKWebView.reload(_:)), ""), ("Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "")])
         add("Window", [("Close Tab", #selector(closeTab(_:)), "w"), ("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m")])

@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"runtime"
 	"strings"
 	"syscall"
@@ -53,4 +54,11 @@ func followWindow(u string, stop chan<- os.Signal) {
 		io.Copy(io.Discard, os.Stdin)
 		stop <- syscall.SIGTERM
 	}()
+}
+
+// surviveClosedOutput keeps a write to stdout or stderr from killing px0 once
+// whoever read them is gone: it still has apps and workspaces to stop. The
+// signal is caught rather than ignored, because children inherit ignoring it.
+func surviveClosedOutput() {
+	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 }

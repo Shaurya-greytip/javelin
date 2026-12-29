@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -636,3 +638,77 @@ func TestSplitRepo(t *testing.T) {
 	}
 }
 
+// Listing the home folder must not look inside the folders macOS guards.
+func TestWorkbenchLeavesGuardedFoldersAlone(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("only macOS guards folders")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	for _, d := range []string{"Music", "Pictures", "Documents", "code"} {
+		if err := os.MkdirAll(filepath.Join(home, d, "repo", ".git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(home, d, ".git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, want := range map[string]bool{"Music": true, "Pictures": true, "Documents": true, "code": false, "Documents/repo": false, "Music/repo": true} {
+		if got := askFirst(filepath.Join(home, name)); got != want {
+			t.Errorf("askFirst(%s) = %v, want %v", name, got, want)
+		}
+	}
+	wb := &workbench{cwd: home}
+	for _, c := range []struct {
+		h http.HandlerFunc
+		q string
+	}{{wb.handleBrowse, "path=" + home}, {wb.handleComplete, "q=~/"}} {
+		req := httptest.NewRequest("GET", "http://localhost/?"+c.q, nil)
+		rec := httptest.NewRecorder()
+		c.h(rec, req)
+		var got struct{ Entries []wbEntry }
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || len(got.Entries) != 4 {
+			t.Fatalf("%s: %v %s", c.q, err, rec.Body)
+		}
+		for _, e := range got.Entries {
+			if e.Git != (e.Name == "code") {
+				t.Errorf("%s: %s has git = %v", c.q, e.Name, e.Git)
+			}
+		}
+	}
+	for _, r := range scanRoots(wbFile{}, home) {
+		if askFirst(r) || askFirst(filepath.Dir(r)) {
+			t.Errorf("a clone search would start in %s", r)
+		}
+	}
+	opened := wbFile{Items: []wbItem{{Kind: "dir", Path: filepath.Join(home, "Documents", "app")}}}
+	if !slices.Contains(scanRoots(opened, home), filepath.Join(home, "Documents")) {
+		t.Error("a clone search should look beside an opened project")
+	}
+}
+
+// Quitting the Mac app closes px0's output before px0 has stopped the apps it
+// runs, so a write to it must not be fatal.
+func TestClosedOutputDoesNotKill(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no SIGPIPE")
+	}
+	if os.Getenv("PX0_TEST_CLOSED_OUTPUT") != "" {
+		surviveClosedOutput()
+		io.Copy(io.Discard, os.Stdin)
+		fmt.Print("\r")
+		os.Exit(7)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestClosedOutputDoesNotKill$")
+	cmd.Env = append(os.Environ(), "PX0_TEST_CLOSED_OUTPUT=1")
+	in, _ := cmd.StdinPipe()
+	out, _ := cmd.StdoutPipe()
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	out.Close()
+	in.Close()
+	if err := cmd.Wait(); cmd.ProcessState.ExitCode() != 7 {
+		t.Fatalf("want exit code 7, got %v", err)
+	}
+}

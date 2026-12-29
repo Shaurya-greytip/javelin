@@ -93,6 +93,22 @@ func main() {
 
 	// Without a target, px0 opens the workbench: a launcher for directories
 	// and pull requests that runs each one as a child px0 (workbench.go).
+	if *desktop || *wbChild {
+		surviveClosedOutput()
+	}
+	stop := make(chan os.Signal, 1)
+	if *wbChild {
+		// The workbench holds our stdin open; it closes when the workbench
+		// stops this workspace or exits for any reason. Watched from the start,
+		// since starting can take long (a clone, a macOS permission question).
+		go func() {
+			io.Copy(io.Discard, os.Stdin)
+			stop <- syscall.SIGTERM
+			time.Sleep(2 * wbStopGrace)
+			os.Exit(130)
+		}()
+	}
+
 	if flag.NArg() == 0 && !*wbChild {
 		var childArgs []string
 		for _, f := range []struct {
@@ -326,16 +342,7 @@ func main() {
 	// the way out rather than leaving them for the OS to reap.
 	interrupted := false
 	shutDown := make(chan struct{}) // closes once Shutdown has drained every request
-	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
-	if *wbChild {
-		// The workbench holds our stdin open; it closes when the workbench
-		// stops this workspace or exits for any reason.
-		go func() {
-			io.Copy(io.Discard, os.Stdin)
-			stop <- syscall.SIGTERM
-		}()
-	}
 	go func() {
 		<-stop
 		interrupted = true

@@ -1,12 +1,12 @@
 # Language Server Protocol (LSP) Architecture & Intelligence
 
-This document details the architecture, lifecycle management, and security boundaries of px0's Language Server Protocol subsystem ([`lsp.go`](../../lsp.go) and [`server.go`](../../server.go)).
+This document details the architecture, lifecycle management, and security boundaries of Javelin's Language Server Protocol subsystem ([`lsp.go`](../../lsp.go) and [`server.go`](../../server.go)).
 
 ## 1. Zero-Cost Lazy Architecture
 
 Traditional IDEs start multiple language server processes during project initialization, consuming hundreds of megabytes of RAM before the developer opens a single file.
 
-px0 adopts a strictly Zero-Cost Lazy Architecture:
+Javelin adopts a strictly Zero-Cost Lazy Architecture:
 
 ```mermaid
 stateDiagram-v2
@@ -22,7 +22,7 @@ stateDiagram-v2
 
 ### Key Principles
 
-1. Zero Boot Overhead: During startup, px0 does not launch any language servers. It scans `$PATH` concurrently via `exec.LookPath` to identify which server binaries exist on the host system.
+1. Zero Boot Overhead: During startup, Javelin does not launch any language servers. It scans `$PATH` concurrently via `exec.LookPath` to identify which server binaries exist on the host system.
 1. On-Demand Spawning: A language server process is launched only when the user opens or queries a file matching its registered file extensions.
 1. Graceful Fallback: If a server is missing, crashes, or fails initialization, the system falls back to instant regex-based symbol definitions without displaying error dialogs.
 
@@ -65,7 +65,7 @@ Each active language server is managed by an `lspClient` struct:
 
 When a developer navigates code using Go-to-Definition (`F12`), the target definition often resides outside the workspace directory (e.g., standard library packages in `/usr/lib/go/src` or third-party dependencies in `~/.cargo/registry`).
 
-Allowing arbitrary filesystem reads would introduce path traversal vulnerabilities. px0 solves this with an In-Memory Target Allowlist:
+Allowing arbitrary filesystem reads would introduce path traversal vulnerabilities. Javelin solves this with an In-Memory Target Allowlist:
 
 ```mermaid
 sequenceDiagram
@@ -95,14 +95,14 @@ sequenceDiagram
 
 ## 5. Stateless Call Hierarchy Trails ([`lsp.go`](../../lsp.go))
 
-px0 provides full incoming and outgoing call hierarchy navigation (`Calls` tab in the right inspector) without holding complex graph state in server memory.
+Javelin provides full incoming and outgoing call hierarchy navigation (`Calls` tab in the right inspector) without holding complex graph state in server memory.
 
 ### Opaque Item Round-Tripping
 
 - The LSP specification identifies call hierarchy items with an implementation-specific `CallHierarchyItem` object.
 - When expanding a function, the server sends this JSON object to the client browser.
 - When the user clicks to expand a caller or callee, the browser sends the exact `CallHierarchyItem` back to `/api/lsp/calls`.
-- Zero Server State: px0 maintains no in-memory graph trees; cost scales strictly with the nodes the user expands.
+- Zero Server State: Javelin maintains no in-memory graph trees; cost scales strictly with the nodes the user expands.
 - Client-Side Cycle Detection: Recursive call loops are detected in JavaScript by checking ancestor node identifiers in the tree path.
 
 ## 6. In-App Setup & One-Click Installers
@@ -121,4 +121,45 @@ Executing installation commands (e.g., `go install` or `npm install`) requires r
 ## 7. Diagnostics (`textDocument/publishDiagnostics`) & Idle Server Reaping
 
 - **Diagnostics**: `lspClient` advertises `publishDiagnostics: {}` during `initialize` and parses incoming `textDocument/publishDiagnostics` notifications into per-file `LSPDiagnostic` slices (errors and warnings). `/api/file` and `/api/lsp/diagnostics` expose these diagnostics so both the virtualized code viewer (`renderer.js`) and diff viewer (`diff.js`) render inline diagnostic badges via CSS `data-diag` attributes without polluting DOM text nodes.
-- **Idle Reaping (`ReapIdle`)**: Each `lspClient` records its last activity timestamp (`lastUsed`). The server's background scavenger (`Server.scavenge()`) calls `lspManager.ReapIdle(10 * time.Minute)`, shutting down idle language servers without marking them permanently stopped so they respawn transparently on the next request.
+- **Idle Reaping (`ReapIdle`)**: Each `lspClient` records its last activity timestamp (`lastUsed`). The server's background scavenger (`Server.scavenge()`) calls `lspManager.ReapIdle(10 * time.Minute)`, shutting down idle language servers (jdtls only after 2 hours, since starting it again is slow) without marking them permanently stopped so they respawn transparently on the next request.
+
+## 8. Java (`jdtls`)
+
+[`java.go`](../../java.go) adds what jdtls needs beyond the generic client. [`java_server.go`](../../java_server.go) and [`java_markers.go`](../../java_markers.go) hold its endpoints.
+
+### Build mode and source-only mode
+
+jdtls answers nothing until it has imported the Maven or Gradle build. If the import fails, it answers nothing at all, not even for the project's own sources. Javelin therefore runs it in one of two modes:
+
+```mermaid
+flowchart TD
+    Start[Open a Java project] --> Known{"No build file, no JDK for its Gradle,<br/>or the same build failed before?"}
+    Known -->|yes| Source[Source-only mode]
+    Known -->|no| Build["Build mode: import the project"]
+    Build -->|"source folders found"| Ready[Full navigation]
+    Build -->|"import failed, or 90 seconds passed"| Source
+    Source -->|"build file changed, or restarted from the LSP menu"| Build
+```
+
+- **Detecting a failure.** `javaImported` asks jdtls for its source paths. An import that produced none has failed, whatever jdtls reports.
+- **Source-only mode.** `writeSourceProject` writes a plain Eclipse project whose linked folders point at the real source folders, and jdtls opens that. Library types do not resolve, so `javaDiagnostics` drops the errors that such a project cannot judge.
+- **Remembering a failure.** `rememberFailure` saves the reason with the build files' modification times. The build is not tried again until one of them changes or the user restarts jdtls, which allows 15 minutes instead of 90 seconds.
+- **Waiting.** A request during an import waits up to 1.5 seconds (`javaImportWait`), then the UI falls back to the text index.
+
+### Navigation
+
+| Endpoint | Request to jdtls |
+| :--- | :--- |
+| `/api/lsp/impl` | `textDocument/implementation` |
+| `/api/lsp/super` | `java/findLinks` for a method, parent types for a type |
+| `/api/lsp/types` | Type hierarchy, one level at a time |
+| `/api/lsp/classes`, `/api/lsp/library` | Workspace symbols; a library class is opened only when chosen |
+| `/api/lsp/markers` | `textDocument/implementation` and `java/findLinks` for each declaration |
+
+Markers cost up to two requests per declaration, so a file is limited to 400 declarations and four run at once. The page (`web/src/markers.js`) refreshes them at most every five seconds.
+
+Library classes have `jdt://` addresses rather than files. `localPath` writes them to `~/.px0/java/library/` so the viewer can open them like any other external file.
+
+### Files
+
+Everything is in `~/.px0/java/`: `workspaces/` (jdtls indexes, one per project and mode), `projects/` (source-only projects and remembered failures), `library/` and an optional `lombok.jar`. `java.import.generatesMetadataFilesAtProjectRoot=false` keeps Eclipse files out of the repository.
