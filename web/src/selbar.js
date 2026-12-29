@@ -3,7 +3,10 @@ import { $, S, doc_, keyLabel } from './state.js';
 import { on } from './bus.js';
 import { vp, rowsEl, copyToClipboard, copyRichToClipboard, showToast } from './ui.js';
 import { render, toPos, rowFor } from './renderer.js';
-import { findReferences } from './lsp.js';
+import { findReferences, gotoDefinition, gotoImplementation, gotoSuper } from './lsp.js';
+import { showTypes } from './types.js';
+import { showCalls } from './calls.js';
+import { wordAtPoint } from './cursor.js';
 import { fitStatus } from './status.js';
 import { domToMarkdown, getFragmentPlainText, getFragmentHtml, getMarkdownRangeLines, getDocRaw, previewTopLine } from './markdown.js';
 
@@ -256,7 +259,7 @@ function showSelectionBar(info) {
 }
 
 export function hideSelectionBar() {
-  if (!pinnedInfo) closeSelMenu(); // a menu opened from the gutter is not tied to a selection
+  if (!pinnedInfo && !navMenuOpen) closeSelMenu(); // a menu opened from the gutter or on a name is not tied to a selection
   if (!current) return;
   current = null;
   if (statsEl) statsEl.textContent = '';
@@ -396,7 +399,12 @@ export function runSelectionAction(act, triggerBtn = null, override = null) {
 
 const menu = $('#sel-menu');
 
+// The navigation menu is open: it hangs on a name, not on a selection, and must
+// survive the mouseup that follows the right click.
+let navMenuOpen = false;
+
 export function closeSelMenu() {
+  navMenuOpen = false;
   pinnedInfo = null;
   if (menu && !menu.hidden) menu.hidden = true;
 }
@@ -454,6 +462,39 @@ function openSelMenu(x, y, keep = (item) => true) {
     }
     menu.append(btn);
   }
+  placeMenu(x, y);
+}
+
+const NAV_ITEMS = [
+  { label: 'Go to Definition', keys: 'F12', run: at => gotoDefinition(at) },
+  { label: 'Go to Implementation', keys: 'Mod+Alt+B', run: at => gotoImplementation(at) },
+  { label: 'Go to Super', keys: 'Mod+U', run: at => gotoSuper(at) },
+  { label: 'Find Usages', keys: 'Shift+F12', run: at => findReferences(at) },
+  { label: 'Type Hierarchy', keys: 'Ctrl+H', run: at => showTypes(at) },
+  { label: 'Call Hierarchy', keys: 'Alt+Shift+H', run: at => showCalls(at) },
+];
+
+function openNavMenu(at, x, y) {
+  closeSelMenu();
+  navMenuOpen = true;
+  S.at = at;
+  menu.replaceChildren(...NAV_ITEMS.map(item => {
+    const btn = document.createElement('button');
+    btn.className = 'sel-menu-item';
+    btn.setAttribute('role', 'menuitem');
+    const label = document.createElement('span');
+    label.textContent = item.label;
+    const kbd = document.createElement('kbd');
+    kbd.className = 'footer-kbd';
+    kbd.textContent = keyLabel(item.keys);
+    btn.append(label, kbd);
+    btn.onclick = () => { closeSelMenu(); item.run(at); };
+    return btn;
+  }));
+  placeMenu(x, y);
+}
+
+function placeMenu(x, y) {
   menu.hidden = false;
   // Open toward the pointer's bottom-right, flipping at the window's edges.
   const w = menu.offsetWidth, h = menu.offsetHeight;
@@ -544,6 +585,14 @@ export function initSelectionBar() {
       (mdviewEl && !mdviewEl.hidden && mdviewEl.contains(e.target));
     if (!inCode) { closeSelMenu(); return; }
     updateSelectionBar();
+    // On a Java name, offer where it leads. Browsers on a Mac select the word
+    // under a right click, so a selection of just that word counts as none.
+    const at = doc_()?.path.endsWith('.java') ? wordAtPoint(e.clientX, e.clientY) : null;
+    if (at && at.word && (!current || (current.text || '').trim() === at.word)) {
+      e.preventDefault();
+      openNavMenu(at, e.clientX, e.clientY);
+      return;
+    }
     if (!current) { closeSelMenu(); return; }
     e.preventDefault();
     openSelMenu(e.clientX, e.clientY);

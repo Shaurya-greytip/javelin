@@ -2,11 +2,12 @@
 import { $, esc, S, doc_, api, debounce, withKeys } from './state.js';
 import { render, toggleWordWrap } from './renderer.js';
 import { openFile, centerLine, closeTab, closeAllTabs, reopenClosedTab } from './tabs.js';
-import { updateStatus, openLspMenu } from './status.js';
+import { updateStatus, openLspMenu, setStatusNote } from './status.js';
 import { pushHistory } from './history.js';
 import { showPanel, reindexWorkspace } from './panels.js';
 import { openFind } from './find.js';
-import { gotoDefinition, findReferences } from './lsp.js';
+import { gotoDefinition, findReferences, gotoImplementation, gotoSuper, lspProblem } from './lsp.js';
+import { showTypes } from './types.js';
 import { revealFile } from './tree.js';
 import { showRightInspector, hideRightInspector } from './inspector.js';
 import { showCalls } from './calls.js';
@@ -81,6 +82,10 @@ export const COMMANDS = [
   { name: 'Search in Files', run: () => showRightInspector('search') },
   { name: 'Find in Current File', run: () => openFind(S.lastWord) },
   { name: 'Go to Definition', run: () => gotoDefinition() },
+  { name: withKeys('Go to Implementation ({Mod+Alt+B})'), run: () => gotoImplementation() },
+  { name: withKeys('Go to Super Method or Type ({Mod+U})'), run: () => gotoSuper() },
+  { name: withKeys('Go to Java Class… ({Mod+O})'), run: () => openPalette('class') },
+  { name: withKeys('Show Type Hierarchy ({Ctrl+H})'), run: () => showTypes() },
   { name: 'Find All References (Right Panel)', run: () => findReferences() },
   { name: withKeys('Show Call Trail: Callers / Callees ({Alt+Shift+H})'), run: () => showCalls() },
   { name: 'Language Servers: Setup & Manage…', run: () => openLspMenu() },
@@ -116,6 +121,7 @@ export const PAL_MODES = {
   symbol: { tag: 'Symbol', hint: 'Symbols in the active file.' },
   line: { tag: 'Line', hint: 'Enter a line number.' },
   command: { tag: 'Command', hint: '' },
+  class: { tag: 'Class', hint: 'Java classes by name, libraries included. Capitals match too: OSI finds OrderServiceImpl.' },
   theme: { tag: 'Theme', hint: 'Arrows preview a theme. Enter keeps it, Esc restores the previous one.' },
   openpr: { tag: 'Open PR', hint: 'Full pull request URL (e.g. https://github.com/owner/repo/pull/123), then Enter.' },
 };
@@ -123,7 +129,7 @@ export const PAL_MODES = {
 export function openPalette(mode, seed) {
   pal = { mode, items: [], sel: 0, restoreTheme: mode === 'theme' ? currentTheme() : null };
   overlay.hidden = false;
-  palInput.value = seed !== undefined ? seed : ({ symbol: '@', line: ':', command: '>' }[mode] || '');
+  palInput.value = seed !== undefined ? seed : ({ symbol: '@', line: ':', command: '>', class: '#' }[mode] || '');
   $('#pal-mode').textContent = PAL_MODES[mode].tag;
   $('#pal-hint').textContent = PAL_MODES[mode].hint;
   palInput.focus();
@@ -151,6 +157,7 @@ export const refreshPalette = debounce(async () => {
   if (mode === 'theme' || mode === 'openpr') { /* no prefixes: the query is the value itself */ }
   else if (raw.startsWith('>')) { mode = 'command'; raw = raw.slice(1); }
   else if (raw.startsWith('@')) { mode = 'symbol'; raw = raw.slice(1); }
+  else if (raw.startsWith('#')) { mode = 'class'; raw = raw.slice(1); }
   else if (raw.startsWith(':')) { mode = 'line'; raw = raw.slice(1); }
   pal.mode = mode;
   $('#pal-mode').textContent = PAL_MODES[mode].tag;
@@ -173,6 +180,17 @@ export const refreshPalette = debounce(async () => {
     const lq = q.toLowerCase();
     pal.items = ((d && d.outline) || []).filter(s => !lq || s.name.toLowerCase().includes(lq))
       .slice(0, 400).map(s => ({ kind: 'sym', n: s.line, label: s.name, sub: s.kind, right: String(s.line) }));
+  } else if (mode === 'class') {
+    pal.items = [];
+    if (q) {
+      let j;
+      try { j = await api('/api/lsp/classes', { q, wait: 15000 }); } catch (e) { j = { error: e.message }; }
+      if (seq !== palSeq || !pal) return;
+      pal.items = (j.classes || []).map(c => ({
+        kind: 'class', path: c.path, uri: c.uri, n: c.line, label: c.name, sub: c.container, right: c.uri ? 'library' : c.kind,
+      }));
+      if (!pal.items.length) $('#pal-hint').textContent = lspProblem(j) || 'No class matches "' + q + '".';
+    }
   } else if (mode === 'theme') {
     const lq = q.toLowerCase();
     pal.items = listThemes().filter(t => (t.name + ' ' + t.id).toLowerCase().includes(lq))
@@ -256,6 +274,13 @@ export async function acceptPalette() {
   } else if (it.kind === 'sym' || it.kind === 'line') {
     const d = doc_(); if (!d) return;
     d.cur = it.n; centerLine(it.n); render(); updateStatus(); pushHistory(d.path, it.n);
+  } else if (it.kind === 'class') {
+    let path = it.path, line = it.n;
+    if (it.uri) {
+      try { ({ path, line } = await api('/api/lsp/library', { uri: it.uri, wait: 15000 })); }
+      catch (e) { setStatusNote(e.message, 4000); return; }
+    }
+    await openFile(path, { line });
   } else if (it.kind === 'cmd') it.cmd.run();
   else if (it.kind === 'theme') setTheme(it.id);
   else if (it.kind === 'openpr') launchPR(it.target);

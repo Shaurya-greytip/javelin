@@ -33,7 +33,8 @@ export function canAskServer(at) {
    "starting" and quietly do nothing, with no way for the state to advance. */
 export async function warmLSP(d, tries = 0) {
   if (!d.lsp || d.lsp.state === 'off' || d.lsp.state === 'ready' || d.lsp.state === 'failed') return;
-  if (tries > 20) return;
+  // A Java import can take minutes; anything else is up in seconds or not at all.
+  if (tries > (d.lsp.state === 'indexing' ? 600 : 20)) return;
   let j;
   try { j = await api('/api/lsp/warm', { path: d.path, wait: tries === 0 ? 1 : 1200 }); }
   catch { return; }
@@ -93,6 +94,30 @@ export async function gotoDefinition(arg, opts = {}) {
   }
   acceptHits(at.word, rx.defs, null, 'definition', rx.refCount, { view, soft });
 }
+
+/* Why a language server had no answer, in words worth showing, or ''. */
+export function lspProblem(j) {
+  if (!j) return 'The language server did not answer.';
+  if (j.state === 'starting' || j.state === 'indexing') return 'Still importing the project. Try again in a moment.';
+  if (j.state === 'off') return 'No language server is running for this file.';
+  return j.error || '';
+}
+
+/* Jumps only a language server can answer: there is no text fallback, so say
+   why when nothing comes back. */
+async function gotoVia(kind, noun, none, arg) {
+  const d = doc_();
+  const at = (arg && arg.word) ? arg : positionNow(typeof arg === 'string' ? arg : S.lastWord);
+  if (!d || !at || at.imprecise) { setStatusNote('Click a name in the code first', 4000); return; }
+  setStatusNote(noun + ' of ' + at.word + '…', 20000);
+  const j = await lspCall(kind, at, 20000);
+  updateStatus();
+  if (j && j.hits && j.hits.length) { acceptHits(at.word, j.hits, j.server, noun, undefined, { view: 'source' }); return; }
+  setStatusNote(lspProblem(j) || none + ' "' + at.word + '"', 5000);
+}
+
+export const gotoImplementation = arg => gotoVia('impl', 'implementation', 'No implementations of', arg);
+export const gotoSuper = arg => gotoVia('super', 'super declaration', 'Nothing above', arg);
 
 export async function findReferences(arg) {
   const d = doc_();

@@ -46,6 +46,25 @@ px0 natively detects and communicates with standard language servers across majo
 
 ---
 
+## Java
+
+Java uses `jdtls` (`brew install jdtls`). On top of the features above:
+
+| Action | Shortcut |
+| :--- | :--- |
+| Go to implementation | `Cmd+Alt+B`, `Cmd+F12` |
+| Go to super method or parent type | `Cmd+U` |
+| Type hierarchy (subtypes and parents) | `Ctrl+H` |
+| Go to class, libraries included | `Cmd+O`, or `#` in the palette |
+| All of these at the pointer | Right-click a name |
+
+- **When the build does not import** (missing JDK, private repository, syntax error, or more than 90 seconds), px0 switches to source-only navigation: everything declared in your own source still resolves, library classes do not. Click **LSP** for the reason. Editing a build file and refreshing the workspace tries the build again; so does Stop and Start in that menu, which waits up to 15 minutes.
+- **JDK for Gradle**: px0 picks the newest installed JDK that the project's Gradle version supports.
+- **Lombok**: put `lombok.jar` in `~/.px0/java/`, or px0 uses the newest one in the Maven or Gradle cache.
+- Indexes, library sources and project descriptions live in `~/.px0/java/`, never in your repository.
+
+---
+
 ## Developer Workflows & Practical Value
 
 ### Semantic Auditing & Refactoring Verification

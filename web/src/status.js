@@ -103,6 +103,10 @@ export function setLspState(j) {
   // Only file, warm and start replies say what is missing; any running server means nothing is.
   if ('missing' in j || j.state !== 'off') S.lsp.missing = j.missing || '';
   if ('anyRunning' in j) S.lsp.anyRunning = j.anyRunning;
+  if ('note' in j && j.note !== S.lsp.note) {
+    S.lsp.note = j.note;
+    if (j.note) showToast('!', 'Java build not imported. Navigation still works within your own code. Click LSP for the reason.');
+  }
   drawLspStatus();
 }
 
@@ -113,7 +117,7 @@ export function drawLspStatus() {
   el.textContent = 'LSP';
   if (anyRunning) {
     el.dataset.state = S.lsp.state === 'indexing' ? 'indexing' : 'ready';
-    el.title = 'Language Servers: Active (Click to manage)';
+    el.title = S.lsp.note || 'Language Servers: Active (Click to manage)';
   } else if (S.lsp.state === 'failed') {
     el.dataset.state = 'failed';
     el.title = 'Language Server failed (Click to manage)';
@@ -256,6 +260,7 @@ export function renderLspMenu(data) {
           <span class="lsp-server-meta" title="${esc(s.error || metaText)}">${metaText}</span>
           ${btnHtml}
         </div>
+        ${s.note ? `<div class="lsp-server-note">${esc(s.note)}<br>To try the full build again, Stop and Start ${esc(s.name)}.</div>` : ''}
       `;
     }).join('');
   }

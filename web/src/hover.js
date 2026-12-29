@@ -4,7 +4,7 @@ import { vp, editor, copyToClipboard } from './ui.js';
 import { updateLinkDecoration } from './renderer.js';
 import { setLspState } from './status.js';
 import { wordAtPoint } from './cursor.js';
-import { gotoDefinition, findReferences } from './lsp.js';
+import { gotoDefinition, findReferences, gotoImplementation } from './lsp.js';
 import { showCalls } from './calls.js';
 import { diffview } from './diff.js';
 import { makeCardKeeper, pointerPos } from './cardkeep.js';
@@ -95,6 +95,7 @@ export async function showHover(at, x, y) {
       '<button id="hc-copy-ref" title="Copy file and line reference">Copy Ref</button>' +
       '<button id="hc-copy-ai" title="Copy snippet with file path and line numbers">Copy with Context</button>' +
       '<button id="hc-find-refs" title="Find all usages across codebase">Usages</button>' +
+      (d.path.endsWith('.java') ? '<button id="hc-impl" title="' + withKeys('Go to implementation ({Mod+Alt+B})') + '">Implementations</button>' : '') +
       '<button id="hc-calls" title="' + withKeys('Trace callers and callees ({Alt+Shift+H})') + '">Calls</button>' +
     '</div>' +
     '<div class="foot"><b>' + esc(j.server || 'lsp') + '</b>' +
@@ -136,6 +137,12 @@ export async function showHover(at, x, y) {
     e.stopPropagation();
     hideHover();
     findReferences(at);
+  };
+  const btnImpl = hovercard.querySelector('#hc-impl');
+  if (btnImpl) btnImpl.onclick = (e) => {
+    e.stopPropagation();
+    hideHover();
+    gotoImplementation(at);
   };
   if (btnCalls) btnCalls.onclick = (e) => {
     e.stopPropagation();

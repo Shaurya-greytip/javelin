@@ -786,6 +786,8 @@ body.threads-hidden #threads-side, body.threads-hidden #threads-resizer { displa
 .cnode .car { width: 14px; flex: none; text-align: center; font-size: 9px; color: var(--faint); cursor: pointer; }
 .cnode .car:hover { color: var(--fg); }
 .cnode .car.cyc { cursor: default; font-size: 11px; }
+/* Why a language server is running with limits, under its row in the LSP menu. */
+.lsp-server-note { padding: 2px 12px 8px 26px; max-width: 420px; font-size: 11px; line-height: 1.45; color: var(--faint); overflow-wrap: anywhere; }
 .cnone { padding-block: 1px; padding-right: 10px; font-size: 11px; font-style: italic; color: var(--faint); }
 
 /* ---------- main ---------- */

@@ -333,7 +333,7 @@ async function startUnderstandingQuestion(question, anchor) {
   }
 }
 
-async function openThread(id) {
+async function openCodeThread(id) {
   if (!id) return;
   disconnectUnderstandingStream();
   cuLastGraphSig = '';
@@ -348,7 +348,7 @@ async function openThread(id) {
   }
 }
 
-async function deleteThread(id) {
+async function deleteCodeThread(id) {
   if (!id) return;
   try {
     await apiPost('/api/threads/delete', { id });
@@ -549,10 +549,10 @@ function renderThreadRail() {
       const del = e.target.closest('[data-cu-del]');
       if (del) {
         e.stopPropagation();
-        deleteThread(del.dataset.cuDel);
+        deleteCodeThread(del.dataset.cuDel);
         return;
       }
-      openThread(el.dataset.cuThread);
+      openCodeThread(el.dataset.cuThread);
     };
   });
 }

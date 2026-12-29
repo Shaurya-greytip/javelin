@@ -176,6 +176,8 @@ type lspClient struct {
 	// indexing tracks $/progress tokens so callers can tell "no result" from
 	// "the server has not finished indexing yet".
 	indexing atomic.Int32
+
+	java *javaClient // jdtls only; nil for every other server
 }
 
 func newLSPClient(def lspServerDef, root string) *lspClient {
@@ -200,6 +202,9 @@ func (c *lspClient) start(ctx context.Context) error {
 	c.cmd = exec.Command(c.def.Cmd[0], c.def.Cmd[1:]...)
 	c.cmd.Dir = c.root
 	c.cmd.Stderr = io.Discard
+	if c.java != nil {
+		c.cmd.Env = javaEnv()
+	}
 
 	stdin, err := c.cmd.StdinPipe()
 	if err != nil {
@@ -358,6 +363,10 @@ func (c *lspClient) reply(id json.RawMessage, method string, params json.RawMess
 	var result any
 	switch method {
 	case "workspace/configuration":
+		if c.java != nil {
+			result = c.javaConfiguration(params)
+			break
+		}
 		var p struct {
 			Items []json.RawMessage `json:"items"`
 		}
@@ -371,7 +380,7 @@ func (c *lspClient) reply(id json.RawMessage, method string, params json.RawMess
 		}
 		result = items
 	case "workspace/workspaceFolders":
-		result = []any{map[string]string{"uri": pathToURI(c.root), "name": filepath.Base(c.root)}}
+		result = []any{map[string]string{"uri": pathToURI(c.workspaceRoot()), "name": filepath.Base(c.root)}}
 	default:
 		result = nil
 	}
@@ -442,6 +451,8 @@ func (c *lspClient) onNotification(msg rpcMessage) {
 			})
 		}
 		uri := canonicalURI(p.URI)
+		c.noteBuildError(uri, diags)
+		diags = c.javaDiagnostics(diags)
 		c.mu.Lock()
 		if c.diagnostics == nil {
 			c.diagnostics = map[string][]LSPDiagnostic{}
@@ -452,11 +463,15 @@ func (c *lspClient) onNotification(msg rpcMessage) {
 			c.diagnostics[uri] = diags
 		}
 		c.mu.Unlock()
+	default:
+		if c.java != nil {
+			c.javaNotification(msg)
+		}
 	}
 }
 
 func (c *lspClient) busy() bool {
-	return c.indexing.Load() > 0
+	return c.indexing.Load() > 0 || c.java != nil && c.java.importing.Load()
 }
 
 // readFrame parses one Content-Length-framed JSON-RPC message.
@@ -762,12 +777,12 @@ func (c *lspClient) call(ctx context.Context, method string, params any, out any
 func (c *lspClient) initialize(ctx context.Context) error {
 	params := map[string]any{
 		"processId": os.Getpid(),
-		"rootUri":   pathToURI(c.root),
+		"rootUri":   pathToURI(c.workspaceRoot()),
 		"clientInfo": map[string]string{
 			"name": "px0", "version": version,
 		},
 		"workspaceFolders": []any{
-			map[string]string{"uri": pathToURI(c.root), "name": filepath.Base(c.root)},
+			map[string]string{"uri": pathToURI(c.workspaceRoot()), "name": filepath.Base(c.root)},
 		},
 		"capabilities": map[string]any{
 			"general": map[string]any{
@@ -787,6 +802,7 @@ func (c *lspClient) initialize(ctx context.Context) error {
 				"implementation":  map[string]any{"linkSupport": true},
 				"references":      map[string]any{"dynamicRegistration": false},
 				"callHierarchy":   map[string]any{"dynamicRegistration": false},
+				"typeHierarchy":   map[string]any{"dynamicRegistration": false},
 				"documentSymbol": map[string]any{
 					"hierarchicalDocumentSymbolSupport": true,
 					"dynamicRegistration":               false,
@@ -871,7 +887,11 @@ func (c *lspClient) shutdown() {
 			c.in.Close()
 		}
 		if c.cmd != nil && c.cmd.Process != nil {
-			time.AfterFunc(time.Second, func() { c.cmd.Process.Kill() })
+			grace := time.Second
+			if c.java != nil {
+				grace = 5 * time.Second // it writes its index out on the way down
+			}
+			time.AfterFunc(grace, func() { c.cmd.Process.Kill() })
 		}
 	})
 }
@@ -887,6 +907,9 @@ func (c *lspClient) shutdown() {
 // syncDoc repairs it.
 func (c *lspClient) ensureOpen(abs, rel string) error {
 	c.lastUsed.Store(time.Now().UnixNano())
+	if isLibraryFile(abs) {
+		return c.alive() // the server owns library sources; it reads them itself
+	}
 	uri := pathToURI(abs)
 	// Fail fast on a dead client instead of doing file I/O for a didOpen
 	// that can never be sent.
@@ -1319,7 +1342,7 @@ func utf16ToByte(line string, u16 int) int {
 
 // resolve turns a set of LSP ranges into display-ready hits, reading each target
 // file through the same cache the editor uses.
-func (m *lspManager) resolve(c *lspClient, locs []lspLocation, markDef bool) []NavHit {
+func (m *lspManager) resolve(ctx context.Context, c *lspClient, locs []lspLocation, markDef bool) []NavHit {
 	type fileKey struct {
 		abs, rel string
 		ext      bool
@@ -1328,7 +1351,7 @@ func (m *lspManager) resolve(c *lspClient, locs []lspLocation, markDef bool) []N
 	var order []fileKey
 
 	for _, l := range locs {
-		abs, err := uriToPath(l.URI)
+		abs, err := m.localPath(ctx, c, l.URI)
 		if err != nil {
 			continue
 		}
@@ -1411,53 +1434,78 @@ func (l lspLocationOrLink) toLocation() (lspLocation, bool) {
 	return lspLocation{}, false
 }
 
-// locate runs one position-based request and normalises the two shapes a server
-// may answer with (Location or LocationLink).
-func (m *lspManager) locate(ctx context.Context, method, abs, rel string, line, u16col int, extra map[string]any) ([]NavHit, error) {
+// position resolves a place in a file to the client serving it and the
+// TextDocumentPositionParams naming it. Line is 1-based, u16col what the
+// browser counts.
+func (m *lspManager) position(ctx context.Context, abs, rel string, line, u16col int) (*lspClient, map[string]any, error) {
 	c, err := m.client(ctx, rel)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := c.ensureOpen(abs, rel); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-
 	d, err := render.Open(abs, rel)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	rawLine := d.Raw(line)
-	byteCol := utf16ToByte(rawLine, u16col)
+	return c, map[string]any{
+		"textDocument": map[string]any{"uri": docURI(abs)},
+		"position":     c.toLSP(rawLine, line, utf16ToByte(rawLine, u16col)),
+	}, nil
+}
 
-	params := map[string]any{
-		"textDocument": map[string]any{"uri": pathToURI(abs)},
-		"position":     c.toLSP(rawLine, line, byteCol),
+// locate runs one position-based request and normalises the shapes a server
+// may answer with (Location, or an array of Location or LocationLink).
+func (m *lspManager) locate(ctx context.Context, method, abs, rel string, line, u16col int, extra map[string]any) ([]NavHit, error) {
+	c, params, err := m.position(ctx, abs, rel, line, u16col)
+	if err != nil {
+		return nil, err
 	}
 	for k, v := range extra {
 		params[k] = v
 	}
-
-	var rawMsg json.RawMessage
-	if err := c.call(ctx, method, params, &rawMsg); err != nil {
-		return nil, err
-	}
-	trimmed := bytes.TrimSpace(rawMsg)
-	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
-		return []NavHit{}, nil
-	}
-	if trimmed[0] == '{' {
-		var one lspLocationOrLink
-		if err := json.Unmarshal(trimmed, &one); err != nil {
+	ask := func() ([]lspLocation, error) {
+		var raw json.RawMessage
+		if err := c.call(ctx, method, params, &raw); err != nil {
 			return nil, err
 		}
-		if loc, ok := one.toLocation(); ok {
-			return m.resolve(c, []lspLocation{loc}, method != "textDocument/references"), nil
-		}
-		return []NavHit{}, nil
+		return decodeLocations(raw)
 	}
+	locs, err := ask()
+	if err != nil {
+		return nil, err
+	}
+	hits := m.resolve(ctx, c, locs, method != "textDocument/references")
+	// jdtls answers with line 0 for a library class whose source it has not
+	// fetched yet. Resolving the hit fetched it, so the second answer is exact.
+	for _, l := range locs {
+		if strings.HasPrefix(l.URI, "jdt:") && l.Range.Start.Line == 0 {
+			if again, err := ask(); err == nil {
+				hits = m.resolve(ctx, c, again, method != "textDocument/references")
+			}
+			break
+		}
+	}
+	if hits == nil {
+		hits = []NavHit{}
+	}
+	return hits, nil
+}
 
+func decodeLocations(raw json.RawMessage) ([]lspLocation, error) {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
+		return nil, nil
+	}
 	var items []lspLocationOrLink
-	if err := json.Unmarshal(trimmed, &items); err != nil {
+	if raw[0] == '{' {
+		items = make([]lspLocationOrLink, 1)
+		if err := json.Unmarshal(raw, &items[0]); err != nil {
+			return nil, err
+		}
+	} else if err := json.Unmarshal(raw, &items); err != nil {
 		return nil, err
 	}
 	locs := make([]lspLocation, 0, len(items))
@@ -1466,7 +1514,7 @@ func (m *lspManager) locate(ctx context.Context, method, abs, rel string, line, 
 			locs = append(locs, loc)
 		}
 	}
-	return m.resolve(c, locs, method != "textDocument/references"), nil
+	return locs, nil
 }
 
 // Definition queries the language server for the definition site(s) of the symbol at the given position.
@@ -1495,7 +1543,7 @@ func (m *lspManager) Symbols(ctx context.Context, abs, rel string) ([]symbols.Sy
 
 	var raw []lspDocumentSymbol
 	if err := c.call(ctx, "textDocument/documentSymbol", map[string]any{
-		"textDocument": map[string]any{"uri": pathToURI(abs)},
+		"textDocument": map[string]any{"uri": docURI(abs)},
 	}, &raw); err != nil {
 		return nil, err
 	}
@@ -1556,7 +1604,7 @@ func (m *lspManager) Hover(ctx context.Context, abs, rel string, line, col int) 
 		Contents json.RawMessage `json:"contents"`
 	}
 	err = c.call(ctx, "textDocument/hover", map[string]any{
-		"textDocument": map[string]any{"uri": pathToURI(abs)},
+		"textDocument": map[string]any{"uri": docURI(abs)},
 		"position":     c.toLSP(d.Raw(line), line, byteCol),
 	}, &res)
 	if err != nil {
@@ -1769,12 +1817,21 @@ func (m *lspManager) treePath(abs string, allow bool) (rel string, ext bool) {
 	return filepath.ToSlash(rel), false
 }
 
-func (m *lspManager) callNode(raw json.RawMessage, allow bool) (CallNode, lspCallItem, error) {
+func (m *lspManager) callNode(ctx context.Context, c *lspClient, raw json.RawMessage, allow bool) (CallNode, lspCallItem, error) {
 	var it lspCallItem
 	if err := json.Unmarshal(raw, &it); err != nil || it.URI == "" {
 		return CallNode{}, it, fmt.Errorf("bad call hierarchy item")
 	}
-	abs, err := uriToPath(it.URI)
+	var abs string
+	var err error
+	if allow {
+		abs, err = m.localPath(ctx, c, it.URI)
+	} else if strings.HasPrefix(it.URI, "jdt:") {
+		// Came back from the browser: name the file, but fetch nothing for it.
+		abs, err = jdtPath(it.URI)
+	} else {
+		abs, err = uriToPath(it.URI)
+	}
 	if err != nil {
 		return CallNode{}, it, err
 	}
@@ -1807,14 +1864,14 @@ func (m *lspManager) PrepareCalls(ctx context.Context, abs, rel string, line, u1
 
 	var raw []json.RawMessage
 	if err := c.call(ctx, "textDocument/prepareCallHierarchy", map[string]any{
-		"textDocument": map[string]any{"uri": pathToURI(abs)},
+		"textDocument": map[string]any{"uri": docURI(abs)},
 		"position":     c.toLSP(d.Raw(line), line, byteCol),
 	}, &raw); err != nil {
 		return nil, err
 	}
 	out := make([]CallNode, 0, len(raw))
 	for _, r := range raw {
-		if n, _, err := m.callNode(r, true); err == nil {
+		if n, _, err := m.callNode(ctx, c, r, true); err == nil {
 			out = append(out, n)
 		}
 	}
@@ -1828,7 +1885,7 @@ func (m *lspManager) Calls(ctx context.Context, rel, item string, outgoing bool)
 	if err != nil {
 		return nil, err
 	}
-	_, parent, err := m.callNode(json.RawMessage(item), false)
+	_, parent, err := m.callNode(ctx, c, json.RawMessage(item), false)
 	if err != nil {
 		return nil, err
 	}
@@ -1859,7 +1916,7 @@ func (m *lspManager) Calls(ctx context.Context, rel, item string, outgoing bool)
 		if outgoing {
 			raw = r.To
 		}
-		n, it, err := m.callNode(raw, true)
+		n, it, err := m.callNode(ctx, c, raw, true)
 		if err != nil {
 			continue
 		}
@@ -1869,7 +1926,11 @@ func (m *lspManager) Calls(ctx context.Context, rel, item string, outgoing bool)
 		if outgoing {
 			siteURI = parent.URI
 		}
-		if sabs, err := uriToPath(siteURI); err == nil {
+		if strings.HasPrefix(siteURI, "jdt:") {
+			if sabs, err := jdtPath(siteURI); err == nil {
+				n.SitePath, _ = m.treePath(sabs, false)
+			}
+		} else if sabs, err := uriToPath(siteURI); err == nil {
 			n.SitePath, _ = m.treePath(sabs, false)
 		}
 		n.Sites = siteLines(r.FromRanges)
@@ -2081,6 +2142,8 @@ type lspManager struct {
 	// jump into the standard library works without opening up the filesystem.
 	extMu    sync.RWMutex
 	external map[string]bool
+
+	java javaState
 }
 
 func (m *lspManager) allow(abs string) {
@@ -2355,7 +2418,27 @@ func (m *lspManager) State(rel string) (lspState, string) {
 	return lspReady, def.Name
 }
 
+// client returns the running server for a file, starting it if need be.
 func (m *lspManager) client(ctx context.Context, rel string) (*lspClient, error) {
+	for {
+		c, err := m.liveClient(ctx, rel)
+		if err != nil || c.java == nil {
+			return c, err
+		}
+		if err := javaWait(ctx, c); err != nil {
+			return nil, err
+		}
+		if c.alive() == nil && m.isCurrent(c) {
+			return c, nil
+		}
+		// Replaced while waiting, by the source-only fallback or a restart.
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+	}
+}
+
+func (m *lspManager) liveClient(ctx context.Context, rel string) (*lspClient, error) {
 	def := m.defFor(rel)
 	if def == nil {
 		return nil, errNoServer
@@ -2445,10 +2528,17 @@ func (m *lspManager) client(ctx context.Context, rel string) (*lspClient, error)
 }
 
 func (m *lspManager) spawn(def *lspServerDef, done chan struct{}) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	limit := 30 * time.Second
+	var c *lspClient
+	if def.Name == jdtlsName {
+		limit = 2 * time.Minute // a cold JVM on a busy machine
+		c = m.newJavaClient(*def)
+	} else {
+		c = newLSPClient(*def, m.root)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 
-	c := newLSPClient(*def, m.root)
 	err := c.start(ctx)
 
 	discard := false
@@ -2492,6 +2582,7 @@ func (m *lspManager) EnsureOpen(ctx context.Context, abs, rel string) error {
 }
 
 func (m *lspManager) RefreshOpenDocs() {
+	defer m.javaRefresh()
 	m.mu.RLock()
 	clients := make([]*lspClient, 0, len(m.clients))
 	for _, c := range m.clients {
@@ -2541,6 +2632,9 @@ func (m *lspManager) Close() {
 		go func() {
 			defer wg.Done()
 			c.shutdown()
+			if c.java != nil {
+				c.javaStop()
+			}
 		}()
 	}
 	wg.Wait()
@@ -2558,7 +2652,11 @@ func (m *lspManager) ReapIdle(maxIdle time.Duration) {
 			continue
 		}
 		last := time.Unix(0, c.lastUsed.Load())
-		if now.Sub(last) >= maxIdle {
+		limit := maxIdle
+		if c.java != nil {
+			limit = max(limit, javaMaxIdle)
+		}
+		if now.Sub(last) >= limit {
 			idle = append(idle, c)
 			delete(m.clients, name)
 		}
@@ -2640,6 +2738,9 @@ func (m *lspManager) StartServer(name string) error {
 		delete(m.failed, name)
 	}
 	m.mu.Unlock()
+	if name == jdtlsName {
+		m.javaReset()
+	}
 
 	var targetDef *lspServerDef
 	m.mu.RLock()
@@ -2753,6 +2854,11 @@ func (m *lspManager) ServerStatus(def *lspServerDef) map[string]any {
 		"state":     "stopped",
 		"options":   opts,
 		"autoOpt":   autoIndex,
+	}
+	if def.Name == jdtlsName {
+		if note := m.javaNote("x.java"); note != "" {
+			res["note"] = note
+		}
 	}
 
 	if j := m.job(def.Name); j != nil {

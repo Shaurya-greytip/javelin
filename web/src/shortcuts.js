@@ -7,7 +7,8 @@ import { closeTab, switchTab, reopenClosedTab } from './tabs.js';
 import { go } from './history.js';
 import { clearLink, hovercard } from './hover.js';
 import { openFind, clearFind, findbar, findNextMatch } from './find.js';
-import { gotoDefinition, findReferences } from './lsp.js';
+import { gotoDefinition, findReferences, gotoImplementation, gotoSuper } from './lsp.js';
+import { showTypes } from './types.js';
 import { showRightInspector, hideRightInspector } from './inspector.js';
 import { hideThreadsSidebar } from './thread.js';
 import { overlay, openPalette, closePalette } from './palette.js';
@@ -41,7 +42,9 @@ export const SHORTCUTS = [
   [['Alt+M'], 'Toggle Markdown / table preview'],
   [['Enter', 'Shift+Enter'], 'Next / previous match'],
   [['F12', 'Mod+Click'], 'Go to definition'], [['Shift+F12'], 'Find all references'],
-  [['Alt+Shift+H'], 'Call trail (callers / callees)'],
+  [['Mod+Alt+B', 'Mod+F12'], 'Go to implementation'], [['Mod+U'], 'Go to super method or type'],
+  [['Ctrl+H'], 'Type hierarchy'], [['Mod+O'], 'Go to Java class'],
+  [['Alt+Shift+H', 'Ctrl+Alt+H'], 'Call trail (callers / callees)'],
   [['Mod+J'], 'Toggle right sidebar / inspector'],
   [['Alt+Left', 'Alt+Right'], 'Navigate back / forward'], [['Mod+B'], 'Toggle sidebar'],
   [['Alt+W'], 'Close tab'], [['Alt+Shift+T'], 'Reopen closed tab'], [['Ctrl+Tab'], 'Next tab'],
@@ -178,6 +181,15 @@ export function initShortcuts() {
         else enterEditMode();
         return;
       }
+    }
+    // IntelliJ's navigation keys. Before Mod+B, which would swallow Mod+Alt+B.
+    if ((mod && e.altKey && !e.shiftKey && e.code === 'KeyB') || (mod && !e.shiftKey && e.key === 'F12')) { e.preventDefault(); gotoImplementation(); return; }
+    if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyU') { e.preventDefault(); gotoSuper(); return; }
+    if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyO') { e.preventDefault(); openPalette('class'); return; }
+    if (e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'KeyH' && !inField(document.activeElement)) {
+      e.preventDefault();
+      if (e.altKey) showCalls(); else showTypes();
+      return;
     }
     if (mod && (e.key === 'b' || e.key === 'B')) { e.preventDefault(); document.body.classList.toggle('side-hidden'); layout(); render(); return; }
     // Diff view of the open file (git only; fails quiet when git is off).

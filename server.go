@@ -203,6 +203,11 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc(s.routePath("/api/lsp/def"), s.handleLSPDef)
 	s.mux.HandleFunc(s.routePath("/api/lsp/refs"), s.handleLSPRefs)
 	s.mux.HandleFunc(s.routePath("/api/lsp/calls"), s.handleLSPCalls)
+	s.mux.HandleFunc(s.routePath("/api/lsp/impl"), s.handleLSPNav(s.lspImplementations))
+	s.mux.HandleFunc(s.routePath("/api/lsp/super"), s.handleLSPNav(s.lspSuper))
+	s.mux.HandleFunc(s.routePath("/api/lsp/types"), s.handleLSPTypes)
+	s.mux.HandleFunc(s.routePath("/api/lsp/classes"), s.handleLSPClasses)
+	s.mux.HandleFunc(s.routePath("/api/lsp/library"), s.handleLSPLibrary)
 	s.mux.HandleFunc(s.routePath("/api/lsp/symbols"), s.handleLSPSymbols)
 	s.mux.HandleFunc(s.routePath("/api/lsp/hover"), s.handleLSPHover)
 	s.mux.HandleFunc(s.routePath("/api/lsp/diagnostics"), s.handleLSPDiagnostics)
@@ -2986,6 +2991,9 @@ func (s *Server) lspBrief(rel string) map[string]any {
 	}
 	if lang := s.lsp.MissingLang(rel); lang != "" {
 		b["missing"] = lang
+	}
+	if strings.EqualFold(filepath.Ext(rel), ".java") {
+		b["note"] = s.lsp.javaNote(rel)
 	}
 	return b
 }

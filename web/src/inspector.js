@@ -38,6 +38,7 @@ export function setRightInspectorTab(tab) {
   $('#pane-right-refs')?.classList.toggle('active', tab === 'refs');
   $('#pane-right-symbols')?.classList.toggle('active', tab === 'symbols');
   $('#pane-right-calls')?.classList.toggle('active', tab === 'calls');
+  $('#pane-right-types')?.classList.toggle('active', tab === 'types');
   $('#pane-right-search')?.classList.toggle('active', tab === 'search');
   $('#pane-right-tips')?.classList.toggle('active', tab === 'tips');
   if (tab === 'tips') {
