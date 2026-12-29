@@ -435,7 +435,7 @@ func (ix *Index) Build() {
 			if e.Type()&os.ModeSymlink != 0 {
 				continue
 			}
-			if ig.Match(childRel, isDir) {
+			if ig.Match(childRel, isDir) || isDir && homeFolder(filepath.Join(abs, name), mediaFolders) {
 				// Listed so the tree can show it dimmed, but never walked or
 				// indexed, so search and quick open stay out of it.
 				if !(isDir && vcsDirs[name]) {

@@ -148,7 +148,7 @@ func TestAgentDetectListsKnownHarnesses(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := m.Detect()
-	presets := harness.Presets()
+	presets := append(harness.Presets(), harness.Preset{Name: "grok"}) // added by px0 itself
 	if len(got) != len(presets) {
 		t.Fatalf("detected %d rows, want one per preset (%d)", len(got), len(presets))
 	}

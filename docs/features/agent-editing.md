@@ -8,26 +8,28 @@ Javelin is intentionally designed as a read-optimized viewer rather than a tradi
 
 In modern AI-native development workflows, developers spend less time typing repetitive syntax and more time reviewing, directing, and guiding intelligent agents. Traditional IDEs carry massive authoring baggage—gigabytes of Electron RAM, plugin conflicts, and heavy text manipulation engines.
 
-Javelin decouples code viewing from code authoring. It provides a sub-millisecond, low-resource reading experience (~20–30 MB RSS) while seamlessly integrating with whichever CLI coding agent you already run on your machine (such as Claude Code, Gemini CLI, Cursor Agent, Antigravity, OpenCode, Codex, Aider, or Goose). You select the code, provide an instruction, and Javelin coordinates the background execution, streams the progress to your terminal, and automatically refreshes modified files upon completion.
+Javelin decouples code viewing from code authoring. It provides a sub-millisecond, low-resource reading experience (~20–30 MB RSS) while seamlessly integrating with whichever CLI coding agent you already run on your machine (such as Claude Code, Grok Build or Google Antigravity). You select the code, provide an instruction, and Javelin coordinates the background execution, streams the progress to your terminal, and automatically refreshes modified files upon completion.
 
 ---
 
-## Supported Harnesses & Models
+## Choose an Agent
 
-Javelin auto-detects and integrates with all leading terminal coding harnesses:
+Click **Agent** in the status bar of a project. The menu shows which agents are ready and has one button for the next step:
 
-| Harness | Default Model | Execution Template |
+| Agent | Command | Notes |
 | :--- | :--- | :--- |
-| **Claude Code** | `haiku` | `claude --permission-mode acceptEdits --model haiku -p {prompt}` |
-| **Gemini CLI** | `gemini-2.5-flash-lite` | `gemini --approval-mode auto_edit -m gemini-2.5-flash-lite -p {prompt}` |
-| **Cursor Agent** | `gemini-3.6-flash-minimal` | `cursor-agent --force --model gemini-3.6-flash-minimal -p {prompt}` |
-| **Antigravity** | `gemini-3.6-flash-low` | `agy --dangerously-skip-permissions --mode accept-edits --model gemini-3.6-flash-low -p {prompt}` |
-| **OpenCode** | `opencode/big-pickle` | `opencode run -m opencode/big-pickle {prompt}` |
-| **OpenAI Codex** | `gpt-5-codex` | `codex exec --ask-for-approval never -m gpt-5-codex {prompt}` |
-| **Aider** | `claude-3-7-sonnet` | `aider --yes-always --no-auto-commits --model claude-3-7-sonnet --message {prompt}` |
-| **Goose** | `gpt-4o` | `goose run --no-session --model gpt-4o -t {prompt}` |
+| **Claude** | `claude` | If you have the Claude desktop app on a Mac, Javelin uses the Claude Code inside it, so you only need to sign in. |
+| **Grok Build** | `grok` | The new name of Cursor, since November 2026. The older `cursor-agent` command also works if you have it. |
+| **Gemini** | `agy` | Google's Antigravity, which replaced Gemini CLI. |
 
-By default, Javelin selects fast and cost-effective models for each harness, but allows you to select any supported model directly from the harness menu.
+- **Set up** and **Sign in** open a Terminal window that runs the vendor's own installer, if needed, and then its sign-in. When you finish, Javelin starts using that agent. On Linux and Windows, the menu gives you the install command to copy instead.
+- **Use** switches to an agent that is ready.
+- **Different accounts:** each agent keeps its own sign-in, so Gemini can use a different Google account from the rest of your computer.
+- **Grok Build** has no command to check its sign-in, so the menu says only that it is installed.
+
+Codex (`codex`) and OpenCode (`opencode`) also appear in the menu once they are installed. For any other tool, start Javelin from a terminal with a command template, such as `px0 -agent "mytool --prompt {prompt}"`.
+
+If an agent lists its models, you can pick one at the top of the menu. Otherwise it uses its own default. Agents run with permission to edit files in the project, and Grok Build and Antigravity also approve their own commands, so review the changes afterwards.
 
 ---
 
@@ -35,7 +37,7 @@ By default, Javelin selects fast and cost-effective models for each harness, but
 
 1. **Select Code**: Highlight the lines of code you wish to change in either the source code viewer or the visual git diff view.
 2. **Trigger Composer**: Press **`Alt+E`**, right-click to open the context menu, click **Edit Inline** in the footer selection bar, or click the thread icon that appears beside a line number and choose **Edit Inline**. The comment box opens at the top of the **Threads** pane in the right sidebar, which slides open if it was closed.
-3. **Configure Harness (First Time)**: Choose your preferred coding harness and model. Your choice is saved globally in `~/.px0/settings.json`, never in your repository files.
+3. **Choose an agent (first time)**: The Agent menu opens if none is chosen yet. Your choice is saved globally in `~/.px0/settings.json`, never in your repository files.
 4. **Write a Comment**: Type what needs to change (e.g., *"Handle nil pointer return in error check"* or *"Refactor to use sync.Once"*). Then either **Add comment** (`Enter`) to keep it for a batch, or **Apply now** (`Ctrl/Cmd+Enter`) to run just that one straight away.
 5. **Real-Time Streaming**: Javelin sends the file path, line range, selected code, and prompt to the harness. Progress and agent thought output stream in real time to the terminal stdout where Javelin was launched.
 6. **Saved as a Thread**: Every edit you apply is recorded as a [thread](threads.md), labelled `inline` or `batch` in the Threads list. While an edit runs, its box and the batch bar offer **View thread** to watch it live. Open it later to see what the agent replied and which files it changed, or to ask a follow-up.
@@ -88,7 +90,7 @@ The same harness and model you pick here are also used by the sidebar git panel'
 
 Agent preferences are managed in Settings (`Cmd/Ctrl+,`) or stored in `~/.px0/settings.json`:
 
-- **Agent: Harness** (`agent.harness`): The default CLI tool to execute (`claude`, `gemini`, `cursor-agent`, `agy`, `opencode`, `codex`, `aider`, `goose`).
+- **Agent: Harness** (`agent.harness`): The default CLI tool to execute (`claude`, `grok`, `agy`, `codex`, `opencode` or `cursor-agent`).
 - **Agent: Timeout Seconds** (`agent.timeoutSeconds`): Maximum execution time before Javelin terminates the background process (defaults to `120` seconds, range `10`–`600`).
 - **CLI Flags**:
   - `px0 -agent <name>`: Force a specific agent harness for the current session.

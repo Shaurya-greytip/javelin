@@ -111,18 +111,16 @@ The spec is persisted exactly as the user gave it. A command template shortens t
 
 Every supported harness starts an interactive session by default and blocks on an approval prompt. A naive spawn therefore hangs forever, producing no output and no error. Each preset carries both the flag that makes the run headless and the flag that lets it apply edits unattended:
 
-| Harness | Default Model | Argv |
-| --- | --- | --- |
-| `claude` | `haiku` | `claude --permission-mode acceptEdits --model haiku -p {prompt}` |
-| `gemini` | `gemini-2.5-flash-lite` | `gemini --approval-mode auto_edit -m gemini-2.5-flash-lite -p {prompt}` |
-| `cursor-agent` | `gemini-3.6-flash-minimal` | `cursor-agent --force --model gemini-3.6-flash-minimal -p {prompt}` |
-| `agy` | `gemini-3.6-flash-low` | `agy --dangerously-skip-permissions --mode accept-edits --model gemini-3.6-flash-low -p {prompt}` |
-| `opencode` | `opencode/big-pickle` | `opencode run -m opencode/big-pickle {prompt}` |
-| `codex` | `gpt-5-codex` | `codex exec --ask-for-approval never -m gpt-5-codex {prompt}` |
-| `aider` | `claude-3-7-sonnet` | `aider --yes-always --no-auto-commits --model claude-3-7-sonnet --message {prompt}` |
-| `goose` | `gpt-4o` | `goose run --no-session --model gpt-4o -t {prompt}` |
+| Harness | Command line |
+| :--- | :--- |
+| `claude` | `claude --permission-mode acceptEdits -p {prompt}` |
+| `grok` | `grok --always-approve -p {prompt}` |
+| `agy` | `agy --dangerously-skip-permissions --mode accept-edits -p {prompt}` |
+| `cursor-agent` | `cursor-agent --force -p {prompt}` |
+| `codex` | `codex exec --skip-git-repo-check --sandbox workspace-write {prompt}` |
+| `opencode` | `opencode run {prompt}` |
 
-By default, Javelin uses the least capable (fastest and cheapest) model from each harness's available model list, while letting users choose any available model from the harness menu or picker.
+A model flag is added only when a model was chosen.
 
 A full command template is accepted anywhere a harness name is, and must contain `{prompt}`:
 
@@ -235,3 +233,11 @@ The explicit first-run pick matters for the same reason. Auto-enabling on discov
 - Changes to gitignored files are invisible to `git status`, so they are never reloaded.
 - Inline edit instructions live in memory for the life of the process. Only the harness choice is persisted, and never inside a workspace. Conversations that should persist are [threads](threads.md).
 - Leaving the tab while an edit is in flight is guarded by a `beforeunload` prompt, but closing the browser process outright or losing power still abandons the harness mid-run with no undo to fall back on.
+
+## Setting Up Agents ([`agent_setup.go`](../../agent_setup.go), [`agentmenu.js`](../../web/src/agentmenu.js))
+
+`GET /api/agent/setup` reports the agents in `agentProducts`: whether each is installed and, where its command line can tell, signed in. `POST /api/agent/setup?name=` writes a script with the vendor's installer and sign-in and opens it in Terminal (macOS only). It accepts only those names, and only from the computer Javelin runs on. The workbench proxy passes the client address on in `X-Forwarded-For` for that check.
+
+- `grok` is not known to the harness package, so `resolveAgentSpec` builds its command line itself.
+- `useBundledClaude` adds the Claude desktop app's own Claude Code to `PATH` when no `claude` is installed. It runs only when the menu is opened or Claude is the chosen agent.
+- The choice is shared through the settings file. A project with no agent chosen picks it up on its next check (`adoptSaved`).

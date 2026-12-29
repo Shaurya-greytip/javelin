@@ -145,6 +145,7 @@ Javelin is structured into decoupled core files and modular `internal/` packages
 | `/api/lsp/stop`       | `POST` | Stops language server (`?server=...`) or all running servers            | JSON status payload                        |
 | `/api/lsp/servers`    | `GET`  | Lists relevant language servers for workspace with status and metrics   | JSON (`{enabled, anyRunning, servers}`)    |
 | `/api/agent/harnesses`| `GET`  | Detected coding harnesses and current choice                            | JSON (`{harnesses, selected, pinned, ...}`)|
+| `/api/agent/setup`    | `GET`, `POST` | Which agents are installed and signed in; set one up in Terminal | JSON (`{agents, terminal}`)                |
 | `/api/agent/select`   | `POST` | Choose and remember a harness (`?name=...`)                             | JSON (`{harnesses, selected, pinned, ...}`)|
 | `/api/agent/edit`     | `POST` | Dispatch an instruction to the harness for a line range                 | JSON job snapshot                          |
 | `/api/agent/batch`    | `POST` | Dispatch a batch edit instruction across multiple ranges/files          | JSON job snapshot                          |

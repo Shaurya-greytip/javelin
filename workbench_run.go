@@ -59,10 +59,20 @@ func (a *wbApps) view(it wbItem) *wbAppView {
 	if app := a.byID[it.ID]; app != nil {
 		return &wbAppView{State: app.state, Error: app.err, Port: app.port}
 	}
-	if it.Kind == "dir" && hasBuildFile(it.Path) {
+	runs := it.Runs
+	if runs == nil && !guarded(it.Path) {
+		runs = canRun(it)
+	}
+	// Unknown counts as yes: starting it says what is missing.
+	if it.Kind == "dir" && (runs == nil || *runs) {
 		return &wbAppView{State: "stopped"}
 	}
 	return nil
+}
+
+func canRun(it wbItem) *bool {
+	ok := it.Kind == "dir" && hasBuildFile(it.Path)
+	return &ok
 }
 
 func (app *wbApp) active() bool { return app.state == "starting" || app.state == "running" }
@@ -435,6 +445,7 @@ func (wb *workbench) handleAdd(w http.ResponseWriter, r *http.Request) {
 		for _, p := range found {
 			if it := wbDirItem(p); !known[it.ID] {
 				it.LastOpened = time.Now().UnixMilli()
+				it.Runs = canRun(it)
 				f.Items = append(f.Items, it)
 				added++
 			}
@@ -458,7 +469,7 @@ func projectsIn(dir string) []string {
 	var out []string
 	for _, e := range ents {
 		p := filepath.Join(dir, e.Name())
-		if !strings.HasPrefix(e.Name(), ".") && len(out) < wbMaxProjects && isProject(p) {
+		if !strings.HasPrefix(e.Name(), ".") && !askFirst(p) && len(out) < wbMaxProjects && isProject(p) {
 			out = append(out, p)
 		}
 	}

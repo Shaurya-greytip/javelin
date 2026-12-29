@@ -74,6 +74,7 @@ export function registerAgentPicker(picker) {
 }
 
 export function applyAgentMeta() {
+  emit('agent:meta');
   for (const session of sessions.values()) {
     updateSessionMeta(session);
   }
@@ -413,7 +414,7 @@ function wireSession(session) {
     session.harnessSelect.addEventListener('change', async () => {
       const hName = session.harnessSelect.value;
       if (!hName) return;
-      await select(hName, msg => showErr(session, msg));
+      await selectAgent(hName, msg => showErr(session, msg));
       session.input.focus();
     });
   }
@@ -421,7 +422,7 @@ function wireSession(session) {
     session.modelSelect.addEventListener('change', async () => {
       const hName = session.harnessSelect?.value || chosen();
       const mName = session.modelSelect.value;
-      await select(hName, mName, msg => showErr(session, msg));
+      await selectAgent(hName, mName, msg => showErr(session, msg));
       session.input.focus();
     });
   }
@@ -627,10 +628,10 @@ async function showPicker(session) {
 
   const ready = list.filter(h => h.installed);
   if (!ready.length) {
-    showToast('!', 'Could not find any coding harness like Claude Code, OpenCode, Codex, Antigravity, Aider, etc. Install one and restart Javelin.', 6000);
     session.pickEl.innerHTML = '<div class="hint" style="line-height: 1.5; padding: 4px 2px;">' +
-      'Could not find any coding harness like <b>Claude Code</b>, <b>OpenCode</b>, <b>Codex</b>, <b>Antigravity</b> (<code>agy</code>), <b>Aider</b>, <b>Goose</b>, <b>Gemini CLI</b>, or <b>Cursor Agent</b>.<br><br>' +
-      'Please install a coding harness, make sure it is on your <code>PATH</code>, and restart Javelin after that.</div>';
+      'Choose which coding agent makes the edits.<br><br><button type="button" class="lsp-btn lsp-btn-install">Set up an agent</button></div>';
+    session.pickEl.querySelector('button').addEventListener('click', e => { e.stopPropagation(); emit('agent:setup'); });
+    emit('agent:setup');
     return;
   }
 
@@ -643,7 +644,7 @@ async function showPicker(session) {
   session.pickEl.querySelectorAll('.agent-model-select').forEach(sel => {
     sel.addEventListener('change', async (e) => {
       e.stopPropagation();
-      await select(sel.dataset.harness, sel.value, msg => showErr(session, msg));
+      await selectAgent(sel.dataset.harness, sel.value, msg => showErr(session, msg));
       showPicker(session);
     });
   });
@@ -674,11 +675,11 @@ function optionsHtml(ready, settingsPath) {
 }
 
 async function pick(session, name) {
-  if (await select(name, msg => showErr(session, msg))) showCompose(session);
+  if (await selectAgent(name, msg => showErr(session, msg))) showCompose(session);
 }
 
 // Makes name the harness for every later edit. Returns whether it took.
-async function select(name, model, onError) {
+export async function selectAgent(name, model, onError) {
   if (typeof model === 'function') {
     onError = model;
     model = '';
@@ -1080,28 +1081,28 @@ export function initAgent() {
     batchHarness.addEventListener('change', async () => {
       const hName = batchHarness.value;
       if (!hName) return;
-      await select(hName, msg => showBatchErr(msg));
+      await selectAgent(hName, msg => showBatchErr(msg));
     });
   }
   if (batchModel) {
     batchModel.addEventListener('change', async () => {
       const hName = batchHarness?.value || chosen();
       const mName = batchModel.value;
-      await select(hName, mName, msg => showBatchErr(msg));
+      await selectAgent(hName, mName, msg => showBatchErr(msg));
     });
   }
   if (gitHarness) {
     gitHarness.addEventListener('change', async () => {
       const hName = gitHarness.value;
       if (!hName) return;
-      await select(hName, msg => showToast('!', msg));
+      await selectAgent(hName, msg => showToast('!', msg));
     });
   }
   if (gitModel) {
     gitModel.addEventListener('change', async () => {
       const hName = gitHarness?.value || chosen();
       const mName = gitModel.value;
-      await select(hName, mName, msg => showToast('!', msg));
+      await selectAgent(hName, mName, msg => showToast('!', msg));
     });
   }
 

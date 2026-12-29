@@ -5,8 +5,9 @@ A small desktop app for working on several Java projects in one window. Java nav
 - **Navigate:** definitions, implementations, super methods, callers and type hierarchies.
 - **Run:** start and stop Spring Boot apps, Homebrew services and Docker containers, and read their logs.
 - **Review:** Git changes and pull requests, next to the code.
+- **Edit with an agent:** select code and hand the change to Claude, Grok Build or Gemini.
 
-Javelin is a fork of [px0](https://github.com/px0-ai/px0) by Arpit Bhayani. The command is still called `px0`.
+Javelin is made by [Shauryapst](https://github.com/Shauryapst). It is built on [px0](https://github.com/px0-ai/px0) by Arpit Bhayani, so the command is still called `px0`.
 
 ## Install
 
@@ -39,6 +40,8 @@ Click **Open…** and choose a project folder. **Add projects…** lists every M
 | References | `Shift+F12` |
 | Class | `Cmd+O` |
 
+To edit with an agent, click **Agent** in the status bar of a project and set one up. Then select code and click **Edit Inline**.
+
 On Linux and Windows, use `Ctrl` instead of `Cmd`. Press `?` in a project to see every shortcut.
 
 ## More
@@ -49,4 +52,4 @@ On Linux and Windows, use `Ctrl` instead of `Cmd`. Press `?` in a project to see
 - [Command-line flags](docs/features/remote-workspaces.md#cli-flag-reference)
 - [Contributing](CONTRIBUTING.md) and [building a release](PUBLISHING.md)
 
-[MIT](LICENSE) © Arpit Bhayani, the author of px0.
+[MIT](LICENSE). Javelin © Shauryapst, px0 © Arpit Bhayani.

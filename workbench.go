@@ -67,6 +67,9 @@ type wbItem struct {
 	Number     int    `json:"number,omitempty"`
 	Pinned     bool   `json:"pinned,omitempty"`
 	LastOpened int64  `json:"lastOpened"` // unix milliseconds
+	// Runs remembers whether there is a build file, so that listing projects
+	// does not look inside their folders; nil in lists from before it existed.
+	Runs *bool `json:"runs,omitempty"`
 }
 
 type wbFile struct {
@@ -135,6 +138,7 @@ func (st *wbStore) load() wbFile {
 		return wbFile{Version: 1}
 	}
 	f.Version = 1
+	f.Items = slices.DeleteFunc(f.Items, func(it wbItem) bool { return it.Kind == "dir" && tooWide(it.Path) })
 	return f
 }
 
@@ -167,6 +171,7 @@ func (st *wbStore) Get(id string) (wbItem, bool) {
 func (st *wbStore) Record(it wbItem) error {
 	return st.Update(func(f *wbFile) {
 		it.LastOpened = time.Now().UnixMilli()
+		it.Runs = canRun(it)
 		for i := range f.Items {
 			if f.Items[i].ID == it.ID {
 				it.Pinned = f.Items[i].Pinned
@@ -548,6 +553,9 @@ func (wb *workbench) run(c *wbChild, it wbItem, forget bool) {
 				// The child checks Host and Origin on every POST; keep the
 				// browser's so they still agree with each other.
 				pr.Out.Host = pr.In.Host
+				if ip, _, err := net.SplitHostPort(pr.In.RemoteAddr); err == nil {
+					pr.Out.Header.Set("X-Forwarded-For", ip)
+				}
 			},
 			// A project tab shows the workspace in a frame of this same origin.
 			ModifyResponse: func(r *http.Response) error {
@@ -844,8 +852,8 @@ func (wb *workbench) handleBrowse(w http.ResponseWriter, r *http.Request) {
 
 // macOS asks the user before an app may look inside these folders of the home
 // folder, and once more for each. Listing the home folder must not set that
-// off, so they are left alone until the user opens one. A search for a clone may enter
-// one that holds a project opened before.
+// off, so they are left alone until the user opens one. A search for a clone may
+// enter one that holds a project opened before.
 var (
 	mediaFolders = []string{"Music", "Pictures", "Movies", "Library"}
 	userFolders  = []string{"Desktop", "Documents", "Downloads"}
@@ -855,6 +863,31 @@ func homeFolder(p string, names []string) bool {
 	home, err := os.UserHomeDir()
 	return err == nil && runtime.GOOS == "darwin" && filepath.Dir(p) == filepath.Clean(home) &&
 		slices.Contains(names, filepath.Base(p))
+}
+
+// tooWide reports a folder that is never one project: the home folder, one
+// that contains it, or one with the user's music, pictures or movies. Opening it
+// would search everything in there, and macOS would ask about each part.
+func tooWide(p string) bool {
+	if homeFolder(p, mediaFolders) {
+		return true
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return false
+	}
+	rel, err := filepath.Rel(filepath.Clean(p), filepath.Clean(home))
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// guarded reports whether p is in a folder that askFirst names.
+func guarded(p string) bool {
+	for ; filepath.Dir(p) != p; p = filepath.Dir(p) {
+		if askFirst(p) {
+			return true
+		}
+	}
+	return false
 }
 
 func askFirst(p string) bool {
@@ -1117,6 +1150,9 @@ func (wb *workbench) resolveTarget(target string) (wbItem, error) {
 	p, err := expandPath(target, wb.cwd)
 	if err != nil {
 		return wbItem{}, err
+	}
+	if tooWide(p) {
+		return wbItem{}, fmt.Errorf("%s holds far more than one project; choose a project folder inside it", tildePath(p))
 	}
 	root, _, _, err := resolveTarget(p)
 	if err != nil {

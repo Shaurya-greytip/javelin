@@ -6,7 +6,7 @@ The workbench is Javelin's main window. It lists your projects, opens them as ta
 
 ## Open a project
 
-Javelin opens on your project list. It looks inside a folder only after you choose it.
+Javelin opens on your project list, with the tabs you had open last time. It looks inside a folder only after you choose it. Your home folder, and Music, Pictures, Movies and Library, cannot be opened as projects.
 
 - **Open…** picks a project folder. The Mac app shows the Mac's folder picker, also in **File > Open…**. In a browser, a **Browse** panel appears instead.
 - **Add projects…** picks a folder and adds every Maven and Gradle project directly inside it to the list, without opening them.

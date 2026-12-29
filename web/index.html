@@ -485,6 +485,9 @@
     <!-- LSP management menu, opened from LSP status bar button -->
     <div id="lsp-menu" role="menu" hidden></div>
 
+    <!-- Coding agent menu, opened from the Agent status bar button -->
+    <div id="agent-menu" role="menu" hidden></div>
+
     <!-- Floating Async Tip Widget (web/src/tips.js) -->
     <div id="tip-widget" class="tip-widget" hidden>
       <div class="tip-widget-head">
@@ -539,6 +542,7 @@
       <span id="st-size"></span>
       <span id="st-pos"></span>
       <span class="grow"></span>
+      <span id="st-agent" role="button" tabindex="0" title="Coding agent (Click to choose or set up)">Agent</span>
       <span id="st-lsp" role="button" tabindex="0" title="Language Servers (Click to manage)">LSP</span>
       <span id="sel-stats"></span>
       <span class="status-sep"></span>

@@ -220,6 +220,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc(s.routePath("/api/lsp/servers"), s.handleLSPServers)
 	s.mux.HandleFunc(s.routePath("/api/agent/harnesses"), s.handleAgentHarnesses)
 	s.mux.HandleFunc(s.routePath("/api/agent/select"), s.handleAgentSelect)
+	s.mux.HandleFunc(s.routePath("/api/agent/setup"), s.handleAgentSetup)
 	s.mux.HandleFunc(s.routePath("/api/agent/edit"), s.handleAgentEdit)
 	s.mux.HandleFunc(s.routePath("/api/agent/batch"), s.handleAgentBatchEdit)
 	s.mux.HandleFunc(s.routePath("/api/agent/job"), s.handleAgentJob)
@@ -2768,7 +2769,7 @@ func localPost(w http.ResponseWriter, r *http.Request) bool {
 	}
 	host = strings.Trim(host, "[]")
 	if host != "localhost" && net.ParseIP(host) == nil {
-		fail(w, http.StatusForbidden, "open Javelin by IP address or localhost to set up language servers")
+		fail(w, http.StatusForbidden, "open Javelin by IP address or localhost to do this")
 		return false
 	}
 	if o, err := url.Parse(r.Header.Get("Origin")); err != nil || o.Host != r.Host {

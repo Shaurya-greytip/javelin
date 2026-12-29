@@ -204,6 +204,16 @@ func newAgentManager(root, flagSpec string, lsp *lspManager) (*agentManager, err
 // resolveAgentSpec turns a preset name or a command template into argv, and
 // verifies the binary exists now rather than at first use.
 func resolveAgentSpec(spec, model string) (string, []string, string, error) {
+	switch strings.TrimSpace(spec) {
+	case "grok":
+		bin, ok := harness.LookPath("grok")
+		if !ok {
+			return "", nil, "", errors.New("grok is not installed")
+		}
+		return "grok", append([]string{bin}, grokArgs(model)[1:]...), model, nil
+	case "claude":
+		useBundledClaude()
+	}
 	cmd, err := harness.Resolve(spec, model)
 	if err != nil {
 		return "", nil, "", err
@@ -225,6 +235,8 @@ func (m *agentManager) Detect() []agentHarness {
 	m.mu.Unlock()
 
 	detected := harness.Detect(savedModels)
+	bin, ok := harness.LookPath("grok")
+	detected = append(detected, harness.Harness{Name: "grok", Cmd: strings.Join(grokArgs(savedModels["grok"]), " "), Installed: ok, Path: bin, Model: savedModels["grok"]})
 	out := make([]agentHarness, 0, len(detected))
 	for _, h := range detected {
 		var models []string
@@ -247,6 +259,33 @@ func (m *agentManager) Detect() []agentHarness {
 		})
 	}
 	return out
+}
+
+// adoptSaved picks up an agent chosen in another open project, which writes
+// the same settings file, when none is chosen here.
+func (m *agentManager) adoptSaved() {
+	m.mu.Lock()
+	idle := m.selected == "" && !m.pinned
+	m.mu.Unlock()
+	if !idle {
+		return
+	}
+	s := settings.Read()
+	if s.Agent == "" {
+		return
+	}
+	name, args, model, err := resolveAgentSpec(s.Agent, s.Models[s.Agent])
+	if err != nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.selected == "" {
+		m.selected, m.args = name, args
+		if model != "" {
+			m.models[name] = model
+		}
+	}
 }
 
 func (m *agentManager) Name() string {
@@ -800,6 +839,7 @@ func (s *Server) handleAgentHarnesses(w http.ResponseWriter, r *http.Request) {
 	if !s.agentOrFail(w) {
 		return
 	}
+	s.agent.adoptSaved()
 	writeJSON(w, map[string]any{
 		"harnesses": s.agent.Detect(),
 		"selected":  s.agent.Name(),

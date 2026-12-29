@@ -712,3 +712,47 @@ func TestClosedOutputDoesNotKill(t *testing.T) {
 		t.Fatalf("want exit code 7, got %v", err)
 	}
 }
+
+// The home folder must not come back at launch, however it got into the list.
+func TestWorkbenchNeverOpensHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	proj := filepath.Join(home, "Desktop", "app")
+	if err := os.MkdirAll(proj, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for p, want := range map[string]bool{home: true, filepath.Dir(home): true, "/": runtime.GOOS != "windows",
+		filepath.Join(home, "Desktop"): false, proj: false, home + "2": false} {
+		if tooWide(p) != want {
+			t.Errorf("tooWide(%s) = %v", p, !want)
+		}
+	}
+	wb := &workbench{cwd: home}
+	if _, err := wb.resolveTarget("~"); err == nil {
+		t.Error("the home folder opened as a project")
+	}
+	if _, err := wb.resolveTarget(proj); err != nil {
+		t.Error(err)
+	}
+	st := &wbStore{path: filepath.Join(t.TempDir(), "workbench.json")}
+	if err := writeFileAtomic(st.path, wbFile{Version: 1, Items: []wbItem{wbDirItem(home), wbDirItem(proj)}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := st.Load().Items; len(got) != 1 || got[0].Path != proj {
+		t.Errorf("listed %+v", got)
+	}
+	// Listing must not look inside Desktop; opening records what is there.
+	if runtime.GOOS == "darwin" {
+		apps := &wbApps{}
+		if apps.view(wbDirItem(proj)) == nil {
+			t.Error("looked inside a guarded folder")
+		}
+		if err := st.Record(wbDirItem(proj)); err != nil {
+			t.Fatal(err)
+		}
+		if apps.view(st.Load().Items[0]) != nil {
+			t.Error("forgot that there is no build file")
+		}
+	}
+}

@@ -57,6 +57,10 @@ The page lists no folder until the user asks. `pick()` in `workbench.js` posts t
 
 macOS asks the user once for each guarded folder an app looks into, and even checking for `~/Music/.git` counts. `askFirst` names those folders: Music, Pictures, Movies, Library, Desktop, Documents and Downloads in the home folder. `/api/wb/browse` and `/api/wb/complete` list them without the `git` check, and `scanForClone` does not enter them unless a recorded project is there. Any new code that walks the home folder must check `askFirst` too.
 
+Two more rules keep a launch quiet. `tooWide` refuses the home folder as a project and drops it from saved lists. Whether a project can be run is saved with it (`runs`), so listing projects in a guarded folder does not look inside them.
+
+macOS remembers permissions by an app's signature. `mac/build.sh` therefore signs with a fixed requirement, the bundle identifier, so that a rebuilt app keeps them. Any local app signed with the same identifier would share them.
+
 ## Project tabs ([`workbenchtabs.js`](../../web/src/workbenchtabs.js))
 
 Each tab is a project with a current view, and each view that has been shown is an `<iframe>` that stays loaded while hidden. **Code** frames `/w/<id>/`, whose `frame-ancestors` the proxy relaxes from `'none'` to `'self'`. **App** is not a frame but the page's own log view.
