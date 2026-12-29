@@ -1,6 +1,6 @@
 # Operational Guidelines for AI Agents
 
-Welcome agent! This document contains essential instructions and workflows for working productively and quickly on Javelin, a Java-focused fork of [px0](https://github.com/px0-ai/px0). The product is called Javelin. The command, Go module, settings folder and repository are still `px0`; do not rename those.
+Welcome agent! This document contains essential instructions and workflows for working productively and quickly on Javelin, a Java-focused fork of [px0](https://github.com/px0-ai/px0). The product is called Javelin. The command, Go module and settings folder are still `px0`; do not rename those.
 
 ---
 

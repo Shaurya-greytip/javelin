@@ -15,8 +15,8 @@ You need Go 1.25 or newer, Node.js, and Apple's command line tools (`xcode-selec
 
 ```bash
 brew install jdtls
-git clone -b javelin https://github.com/Shauryapst/px0.git
-cd px0
+git clone -b javelin https://github.com/Shauryapst/javelin.git
+cd javelin
 make app
 ```
 

@@ -4,7 +4,7 @@ Javelin is a Java-focused fork of [px0](https://github.com/px0-ai/px0). Bug repo
 
 ## Where to report a problem
 
-- **Java navigation, project tabs, running apps, services or the Mac app:** open an issue on [this repository](https://github.com/Shauryapst/px0/issues). These parts exist only here.
+- **Java navigation, project tabs, running apps, services or the Mac app:** open an issue on [this repository](https://github.com/Shauryapst/javelin/issues). These parts exist only here.
 - **Anything else:** if it also happens in the official px0, report it [there](https://github.com/px0-ai/px0/issues), so that everyone gets the fix.
 
 Please include your operating system, the version (`px0 -version`), the steps to reproduce it, and what you expected. For a Java problem, add the build tool and the message shown when you click **LSP** in the status bar.

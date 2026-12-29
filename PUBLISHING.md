@@ -60,7 +60,7 @@ The message at the end of `make publish` still shows px0's own push command, whi
 
 ## Updates
 
-`px0 --update` and `install.sh` download from `px0-ai/px0`, so both replace Javelin with the official px0. That is why updating on startup is off here (`-no-update` defaults to `true`). After Javelin has releases of its own, set `PX0_REPO=Shauryapst/px0` to make the updater use them, or change `defaultRepo` in [`internal/update/update.go`](internal/update/update.go).
+`px0 --update` and `install.sh` download from `px0-ai/px0`, so both replace Javelin with the official px0. That is why updating on startup is off here (`-no-update` defaults to `true`). After Javelin has releases of its own, set `PX0_REPO=Shauryapst/javelin` to make the updater use them, or change `defaultRepo` in [`internal/update/update.go`](internal/update/update.go).
 
 ## Bring in changes from px0
 
