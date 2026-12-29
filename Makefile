@@ -30,7 +30,7 @@ all: build
 help:
 	@echo "javelin make targets:"
 	@echo "  make build             - build javelin binary and replace local installed binary"
-	@echo "  make app               - build the Mac app, dist/Javelin.app"
+	@echo "  make app               - build the Mac app, dist/Javelin.app, with Twig inside"
 	@echo "  make update            - alias for make build (build and replace installed binary)"
 	@echo "  make install           - install javelin to ~/.local/bin/javelin (or INSTALL_PATH=...)"
 	@echo "  make web               - bundle web assets (JS/CSS/themes)"
@@ -55,12 +55,14 @@ build-web: web
 build: web
 	@echo "Building javelin for local system..."
 	go build -trimpath -ldflags="$(LDFLAGS)" -o javelin .
+	go build -trimpath -ldflags="-s -w" -o twig/twig ./twig
 	@echo "Built ./javelin ($$(du -h javelin | cut -f1))"
 	@./scripts/replace-local.sh ./javelin
 
 # The Mac app: javelin in its own window (mac/).
 app: web
 	go build -trimpath -ldflags="$(LDFLAGS)" -o javelin .
+	go build -trimpath -ldflags="-s -w" -o twig/twig ./twig
 	./mac/build.sh
 
 update: build
@@ -115,6 +117,6 @@ publish:
 	@echo "  git push <remote> javelin v$(CLEAN_VERSION)"
 
 clean:
-	rm -f javelin web/app.js web/workbench.js
+	rm -f javelin twig/twig web/app.js web/workbench.js
 	touch web/app.js web/workbench.js
 	rm -rf dist/

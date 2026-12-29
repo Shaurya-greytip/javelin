@@ -23,7 +23,7 @@ make build
 make app
 ```
 
-This creates `dist/Javelin.app`. If a built Twig is at `../twig/twig`, it is included for the **Git** view.
+This creates `dist/Javelin.app`. It includes Twig, built from [`twig/`](twig/), for the **Git** view.
 
 The app is signed for local use only and is not notarized, so macOS blocks a copy downloaded onto another Mac. Sharing it needs an Apple Developer account, or building it on that Mac.
 

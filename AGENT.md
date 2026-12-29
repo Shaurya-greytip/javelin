@@ -74,9 +74,10 @@ Whenever introducing a new Go package or subsystem, you must add both a `*_test.
   - [`internal/ui/`](internal/ui/): Terminal styling, ANSI status logging, spinners, and OS-specific TTY detection
   - [`internal/update/`](internal/update/): Self-update version checking, binary download, and atomic replacement
   Assets are statically embedded via `//go:embed` in `server.go`.
-- **Added in this fork** (all in the root package):
+- **Added in this fork** (in the root package, except Twig):
   - `java*.go`: Java navigation through jdtls, with a source-only mode for projects whose build does not import
   - `workbench_run.go`, `workbench_git.go`, `workbench_services.go`: running Spring Boot apps, the Twig view, and Homebrew and Docker services
+  - [`twig/`](twig/): Twig, the Git client behind the Git view, built as its own binary
   - `desktop.go` and [`mac/`](mac/): the Mac app
 - **Frontend Architecture**: Modular ES modules reside in [`web/src/`](web/src/) and are bundled into [`web/app.js`](web/app.js) via [`scripts/build-web.js`](scripts/build-web.js). Checked via [`scripts/check-web.js`](scripts/check-web.js).
 - **Benchmark Corpus**: Heavy repositories for benchmarking live in `../bench-repos` (outside the project root) to keep workspace searches and indexers fast.

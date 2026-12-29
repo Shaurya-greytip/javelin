@@ -14,7 +14,7 @@ Javelin is made by [Shauryapst](https://github.com/Shauryapst). It is built on [
 You need Go 1.25 or newer, Node.js, and Apple's command line tools (`xcode-select --install`).
 
 ```bash
-brew install jdtls
+brew install go node jdtls
 git clone -b javelin https://github.com/Shauryapst/javelin.git
 cd javelin
 make app

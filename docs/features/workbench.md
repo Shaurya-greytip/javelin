@@ -35,7 +35,7 @@ Each open project is a tab with up to three views:
 | View | Shows |
 | :--- | :--- |
 | **Code** | The project's files, search, diffs and navigation. |
-| **Git** | Twig, a separate small Git client. |
+| **Git** | Twig, a small Git client in [`twig/`](../../twig/). |
 | **App** | Start, stop and the live log of the project's Spring Boot app. |
 
 - `Cmd/Ctrl+Alt+]` and `Cmd/Ctrl+Alt+[` switch tabs.
@@ -43,7 +43,7 @@ Each open project is a tab with up to three views:
 - A view loads the first time you show it.
 - Pull requests have only the **Code** view.
 
-Javelin looks for Twig in this order: the `JAVELIN_TWIG` environment variable, your `PATH`, a `twig` folder beside the javelin folder, inside `Javelin.app`, then `Twig.app` in Applications. Without Twig, the **Git** view says so and the rest works.
+Javelin looks for Twig in this order: the `JAVELIN_TWIG` environment variable, your `PATH`, the `twig` folder in the Javelin repository (or beside it), inside `Javelin.app`, then `Twig.app` in Applications. Without Twig, the **Git** view says so and the rest works.
 
 ## Run apps
 
