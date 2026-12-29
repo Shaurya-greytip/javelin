@@ -328,7 +328,7 @@ func (c *wbChild) failure() string {
 			return s
 		}
 	}
-	return "px0 exited unexpectedly"
+	return "Javelin exited unexpectedly"
 }
 
 type workbench struct {
@@ -342,6 +342,9 @@ type workbench struct {
 	children map[string]*wbChild
 	closing  bool
 
+	apps  wbApps  // see workbench_run.go
+	twigs wbTwigs // see workbench_git.go
+
 	mux *http.ServeMux
 }
 
@@ -353,6 +356,8 @@ func newWorkbench(basePath, cwd, exe string, childArgs []string) *workbench {
 		exe:       exe,
 		childArgs: childArgs,
 		children:  map[string]*wbChild{},
+		apps:      wbApps{byID: map[string]*wbApp{}},
+		twigs:     wbTwigs{byID: map[string]*wbTwig{}},
 		mux:       http.NewServeMux(),
 	}
 	wb.routes()
@@ -381,6 +386,14 @@ func (wb *workbench) routes() {
 	wb.mux.HandleFunc(wb.route("/api/wb/stop"), wb.handleStop)
 	wb.mux.HandleFunc(wb.route("/api/wb/pin"), wb.handlePin)
 	wb.mux.HandleFunc(wb.route("/api/wb/remove"), wb.handleRemove)
+	wb.mux.HandleFunc(wb.route("/api/wb/add"), wb.handleAdd)
+	wb.mux.HandleFunc(wb.route("/api/wb/git"), wb.handleGit)
+	wb.mux.HandleFunc(wb.route("/api/wb/services"), wb.handleServices)
+	wb.mux.HandleFunc(wb.route("/api/wb/services/action"), wb.handleServiceAction)
+	wb.mux.HandleFunc(wb.route("/api/wb/services/log"), wb.handleServiceLog)
+	wb.mux.HandleFunc(wb.route("/api/wb/app/start"), wb.handleAppStart)
+	wb.mux.HandleFunc(wb.route("/api/wb/app/stop"), wb.handleAppStop)
+	wb.mux.HandleFunc(wb.route("/api/wb/app/log"), wb.handleAppLog)
 	wb.mux.HandleFunc(wb.route("/w/"), wb.handleWorkspace)
 	wb.mux.HandleFunc(wb.route("/"), wb.handleIndex)
 	if wb.basePath != "/" {
@@ -420,7 +433,7 @@ func (wb *workbench) start(it wbItem, forget bool) *wbChild {
 		ctx: ctx, cancel: cancel, lastActive: time.Now()}
 	wb.children[it.ID] = c
 	if wb.closing {
-		c.state, c.err = "failed", "px0 is shutting down"
+		c.state, c.err = "failed", "Javelin is shutting down"
 		cancel()
 		close(c.done)
 		return c
@@ -534,6 +547,11 @@ func (wb *workbench) run(c *wbChild, it wbItem, forget bool) {
 				// browser's so they still agree with each other.
 				pr.Out.Host = pr.In.Host
 			},
+			// A project tab shows the workspace in a frame of this same origin.
+			ModifyResponse: func(r *http.Response) error {
+				allowFraming(r.Header, "'self'")
+				return nil
+			},
 			FlushInterval: -1, // event streams must not sit in a buffer
 			ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 				fail(w, http.StatusBadGateway, "workspace is not responding: "+err.Error())
@@ -550,7 +568,7 @@ func (wb *workbench) run(c *wbChild, it wbItem, forget bool) {
 		}
 		msg := c.failure()
 		if err == nil && msg == "" {
-			msg = "px0 exited before it was ready"
+			msg = "Javelin exited before it was ready"
 		}
 		failed(msg)
 		return
@@ -654,6 +672,8 @@ func (wb *workbench) Close() {
 	}
 	wb.mu.Unlock()
 	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() { defer wg.Done(); wb.twigs.close(); wb.apps.close() }()
 	for _, id := range ids {
 		wg.Add(1)
 		go func() { defer wg.Done(); wb.stop(id) }()
@@ -691,7 +711,7 @@ func trustedGet(w http.ResponseWriter, r *http.Request) bool {
 	}
 	host = strings.Trim(host, "[]")
 	if host != "localhost" && net.ParseIP(host) == nil {
-		fail(w, http.StatusForbidden, "open px0 by IP address or localhost")
+		fail(w, http.StatusForbidden, "open Javelin by IP address or localhost")
 		return false
 	}
 	return true
@@ -707,6 +727,7 @@ func (wb *workbench) handleIndex(w http.ResponseWriter, r *http.Request) {
 		fail(w, 500, err.Error())
 		return
 	}
+	w.Header().Set("Content-Security-Policy", workbenchPagePolicy())
 	html := strings.Replace(string(b), `<base href="/">`, fmt.Sprintf(`<base href="%s">`, template.HTMLEscapeString(wb.basePath)), 1)
 	html = strings.Replace(html, `data-theme="catppuccin-mocha"`, fmt.Sprintf(`data-theme="%s"`, template.HTMLEscapeString(wbTheme())), 1)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -730,10 +751,12 @@ type wbItemView struct {
 	Error    string `json:"error,omitempty"`
 	Progress string `json:"progress,omitempty"`
 	Href     string `json:"href"`
+	// App is what running the project does, or nil when there is nothing to run.
+	App *wbAppView `json:"app,omitempty"`
 }
 
 func (wb *workbench) view(it wbItem) wbItemView {
-	v := wbItemView{wbItem: it, State: "stopped", Href: wb.childBase(it.ID)}
+	v := wbItemView{wbItem: it, State: "stopped", Href: wb.childBase(it.ID), App: wb.apps.view(it)}
 	wb.mu.Lock()
 	if c := wb.children[it.ID]; c != nil {
 		v.State, v.Error, v.Progress = c.state, c.err, c.progress
@@ -1063,7 +1086,7 @@ func (wb *workbench) resolveTarget(target string) (wbItem, error) {
 	}
 	if _, pt, ok := DetectPRURL(target); ok {
 		if gitDisabled {
-			return wbItem{}, errors.New("git is required for PR review; restart px0 without -no-git")
+			return wbItem{}, errors.New("git is required for PR review; restart Javelin without -no-git")
 		}
 		return wbPRItem(pt), nil
 	}
@@ -1086,12 +1109,24 @@ func (wb *workbench) handleStop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		ID string `json:"id"`
+		ID   string `json:"id"`
+		Idle bool   `json:"idle"` // only if no page still has it open
 	}
 	if readJSONBody(r, &body) != nil || body.ID == "" {
 		fail(w, http.StatusBadRequest, "id is required")
 		return
 	}
+	if body.Idle {
+		wb.mu.Lock()
+		c := wb.children[body.ID]
+		busy := c != nil && c.active > 0
+		wb.mu.Unlock()
+		if busy {
+			writeJSON(w, map[string]any{"ok": false})
+			return
+		}
+	}
+	wb.twigs.stop(body.ID)
 	wb.stop(body.ID)
 	writeJSON(w, map[string]any{"ok": true})
 }
@@ -1133,6 +1168,8 @@ func (wb *workbench) handleRemove(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "id is required")
 		return
 	}
+	wb.apps.stop(body.ID)
+	wb.twigs.stop(body.ID)
 	wb.stop(body.ID)
 	wb.mu.Lock()
 	delete(wb.children, body.ID)
@@ -1254,8 +1291,8 @@ var holdingTmpl = template.Must(template.New("holding").Parse(`<!doctype html>
 <base href="{{.Base}}">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 {{if .Starting}}<meta http-equiv="refresh" content="1; url={{.Self}}">{{end}}
-<title>{{if .Starting}}Opening…{{else}}px0{{end}}</title>
-<link rel="icon" type="image/x-icon" href="https://px0.ai/favicon.ico">
+<title>{{if .Starting}}Opening…{{else}}Javelin{{end}}</title>
+<link rel="icon" type="image/svg+xml" href="static/icon.svg">
 <link rel="stylesheet" href="static/style.css">
 <link rel="stylesheet" href="static/themes.css">
 <link rel="stylesheet" href="static/workbench.css">
@@ -1263,8 +1300,7 @@ var holdingTmpl = template.Must(template.New("holding").Parse(`<!doctype html>
 <body class="wb">
 <main class="wb-holding">
   <div class="empty-logo">
-    <img class="logo-dark" src="https://px0.ai/logo/px0-logo-dark.png" alt="px0" width="160" height="60">
-    <img class="logo-light" src="https://px0.ai/logo/px0-logo-light.png" alt="px0" width="160" height="60">
+    <span class="brand"><img src="static/icon.svg" alt="" width="44" height="44">Javelin</span>
   </div>
   {{if .Starting}}
   <p class="wb-holding-msg"><span class="wb-spin" aria-hidden="true"></span>Opening <b>{{.Title}}</b>…</p>

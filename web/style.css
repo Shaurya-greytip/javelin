@@ -970,8 +970,8 @@ body.threads-hidden #threads-side, body.threads-hidden #threads-resizer { displa
 .row.cur .g { color: var(--fg); }
 .g {
   position: sticky; left: 0; z-index: 2; flex: none; text-align: right;
-  width: calc(var(--gw, 1) * 1ch + 30px);
-  padding: 0 14px 0 16px; color: var(--faint); background: var(--bg);
+  width: calc(var(--gw, 1) * 1ch + var(--gpad, 30px));
+  padding: 0 calc(var(--gpad, 30px) - 16px) 0 16px; color: var(--faint); background: var(--bg);
   user-select: none; cursor: pointer; font-variant-numeric: tabular-nums;
   box-sizing: border-box;
 }
@@ -1036,6 +1036,12 @@ body.threads-hidden #threads-side, body.threads-hidden #threads-resizer { displa
   color: var(--accent);
   pointer-events: auto;
 }
+/* Java override icons, between the line number and the code (markers.js). */
+.gut-navs { position: absolute; right: 8px; top: 0; display: flex; }
+.gut-nav { width: 13px; text-align: center; font-weight: 600; cursor: pointer; }
+.gut-nav.up { color: var(--accent); }
+.gut-nav.down { color: var(--gi); }
+.gut-nav:hover { background: var(--bg4); border-radius: 2px; }
 .c i, .diff-code i { font-style: normal; }
 
 /* Word wrap mode (Alt+Z) */
@@ -5402,3 +5408,9 @@ body.in-understanding-mode .understanding-view {
     animation: none;
   }
 }
+
+/* The name, drawn as text so that it follows the theme. */
+.brand { display: inline-flex; align-items: center; gap: 12px; font: 600 34px var(--ui); letter-spacing: -.02em; color: var(--fg); }
+.empty-logo .brand img { width: 44px; height: 44px; }
+.side-logo { gap: 5px; color: var(--fg); text-decoration: none; }
+.brand-small { font: 600 11px var(--ui); }

@@ -79,13 +79,28 @@ function recomputeOffsets(w, total) {
   w.dirtyOffsets = false;
 }
 
+// Gutter width beyond the digits. Java files keep room for the override icons
+// from the start, so the code does not shift when they arrive.
+const gutterPad = d => (d.path.endsWith('.java') ? 54 : 30);
+
+// The override and implementation icons of a line (markers.js).
+function markerHTML(m) {
+  if (!m) return '';
+  const icon = (dir, title, glyph) => '<span class="gut-nav ' + dir + '" role="button" data-dir="' + dir + '" data-l="' + m.line +
+    '" title="' + title + '" aria-label="' + title + '">' + glyph + '</span>';
+  return '<span class="gut-navs">' +
+    (m.up ? icon('up', 'Overrides or implements: go to the super method', '↑') : '') +
+    (m.down ? icon('down', (m.type ? 'Implemented or extended' : 'Implemented or overridden') + ' in ' + m.down + (m.down === 1 ? ' place' : ' places'), '↓') : '') +
+    '</span>';
+}
+
 export function ensureWrapMap(d) {
   if (!d) return null;
   const total = d.total || 0;
   const lh = getLH();
   const chW = S.chW || 7.8;
   const digits = String(total || 1).length;
-  const gutter = S.lineNumbers ? (digits * chW + 30) : 0;
+  const gutter = S.lineNumbers ? (digits * chW + gutterPad(d)) : 0;
   const vpW = vp.clientWidth || (d._wrap && d._wrap.vpW) || 800;
   const codeW = Math.max(40, vpW - gutter - 40);
   const colsPerLine = Math.max(1, Math.floor(codeW / chW));
@@ -187,7 +202,8 @@ export function layout() {
   const lh = getLH();
   const digits = String(d.total).length;
   editor.style.setProperty('--gw', digits);
-  const gutter = digits * S.chW + 30;
+  editor.style.setProperty('--gpad', gutterPad(d) + 'px');
+  const gutter = digits * S.chW + gutterPad(d);
   if (S.wrap) {
     sizer.style.width = '100%';
     rowsEl.style.width = '100%';
@@ -288,7 +304,7 @@ export function paint() {
   const diagKey = diagList.length ? diagList.length + ':' + diagList[0].line + ':' + diagList[0].message : '';
   const paintKey = [
     d.path, d.gen || 0, first, last, d.cur, S.occ || '',
-    findKey, linkKey, gutKey, diagKey, agentKey, S.selAll === d ? 1 : 0, S.wrap ? 1 : 0
+    findKey, linkKey, gutKey, diagKey, d.markersKey || '', agentKey, S.selAll === d ? 1 : 0, S.wrap ? 1 : 0
   ].join('|');
 
   if (paintKey === lastPaintKey && rowsEl.children.length === Math.max(0, last - first)) {
@@ -330,7 +346,7 @@ export function paint() {
       cAttr = ' data-diag="' + esc(label) + '" title="' + esc(dg.message || '') + '"';
     }
     html += '<div class="' + rc + '" data-l="' + n + '">' +
-      '<div class="' + gc + '"><span class="line-btn" role="button" data-l="' + n + '" title="Thread and line actions">Edit</span>' + n + '</div><div class="c"' + cAttr + '>' + (body === undefined ? '' : body) + '</div></div>';
+      '<div class="' + gc + '"><span class="line-btn" role="button" data-l="' + n + '" title="Thread and line actions">Edit</span>' + n + markerHTML(d.markers?.get(n)) + '</div><div class="c"' + cAttr + '>' + (body === undefined ? '' : body) + '</div></div>';
   }
   const sel = saveSelection();
   const y0 = w ? w.offsets[first] : first * lh;

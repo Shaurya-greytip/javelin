@@ -40,7 +40,7 @@ import (
 	"px0/internal/ui"
 )
 
-//go:embed web/index.html web/style.css web/themes web/vendor
+//go:embed web/index.html web/icon.svg web/style.css web/themes web/vendor
 //go:embed web/workbench.html web/workbench.css web/workbench.js
 //go:embed web/app.js
 var embedded embed.FS
@@ -206,6 +206,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc(s.routePath("/api/lsp/impl"), s.handleLSPNav(s.lspImplementations))
 	s.mux.HandleFunc(s.routePath("/api/lsp/super"), s.handleLSPNav(s.lspSuper))
 	s.mux.HandleFunc(s.routePath("/api/lsp/types"), s.handleLSPTypes)
+	s.mux.HandleFunc(s.routePath("/api/lsp/markers"), s.handleLSPMarkers)
 	s.mux.HandleFunc(s.routePath("/api/lsp/classes"), s.handleLSPClasses)
 	s.mux.HandleFunc(s.routePath("/api/lsp/library"), s.handleLSPLibrary)
 	s.mux.HandleFunc(s.routePath("/api/lsp/symbols"), s.handleLSPSymbols)
@@ -2767,11 +2768,11 @@ func localPost(w http.ResponseWriter, r *http.Request) bool {
 	}
 	host = strings.Trim(host, "[]")
 	if host != "localhost" && net.ParseIP(host) == nil {
-		fail(w, http.StatusForbidden, "open px0 by IP address or localhost to set up language servers")
+		fail(w, http.StatusForbidden, "open Javelin by IP address or localhost to set up language servers")
 		return false
 	}
 	if o, err := url.Parse(r.Header.Get("Origin")); err != nil || o.Host != r.Host {
-		fail(w, http.StatusForbidden, "request did not come from px0")
+		fail(w, http.StatusForbidden, "request did not come from Javelin")
 		return false
 	}
 	return true

@@ -286,7 +286,7 @@ const BUILTIN_SCHEMA = [
   {
     key: "server.basePath",
     title: "Base Path",
-    description: "Base URL path prefix for the px0 server and web interface (e.g. /rev-123/).",
+    description: "Base URL path prefix for the Javelin server and web interface (e.g. /rev-123/).",
     category: "Server",
     type: "string",
     default: "/"
@@ -294,7 +294,7 @@ const BUILTIN_SCHEMA = [
   {
     key: "tips.enabled",
     title: "Show Tips in Interface",
-    description: "Controls whether px0 periodically shows helpful tips and tricks in the interface.",
+    description: "Controls whether Javelin periodically shows helpful tips and tricks in the interface.",
     category: "General",
     type: "boolean",
     default: true

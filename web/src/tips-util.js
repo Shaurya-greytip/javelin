@@ -19,7 +19,7 @@ export const DEFAULT_TIPS = [
     title: "Command Palette",
     category: "Navigation",
     tag: "Palette",
-    content: "Access all px0 commands, switch color themes, configure LSP servers, or trigger actions with **`Cmd/Ctrl + Shift + P`**.",
+    content: "Access all Javelin commands, switch color themes, configure LSP servers, or trigger actions with **`Cmd/Ctrl + Shift + P`**.",
     shortcut: "Mod+Shift+P"
   },
   {
@@ -207,7 +207,7 @@ export const DEFAULT_TIPS = [
     title: "Custom CSS Themes",
     category: "Interface",
     tag: "Theme",
-    content: "Create custom color themes by placing CSS files in `~/.px0/themes/`. px0 concatenates and serves them alongside built-in themes automatically."
+    content: "Create custom color themes by placing CSS files in `~/.px0/themes/`. Javelin concatenates and serves them alongside built-in themes automatically."
   },
   {
     id: "word-wrap",
@@ -236,7 +236,7 @@ export const DEFAULT_TIPS = [
     title: "Ultra-Fast Virtualized Rendering",
     category: "Performance",
     tag: "Performance",
-    content: "px0 smoothly opens files with 400,000+ lines by mounting only visible rows into the DOM and releasing memory back to the OS after 15 seconds of inactivity."
+    content: "Javelin smoothly opens files with 400,000+ lines by mounting only visible rows into the DOM and releasing memory back to the OS after 15 seconds of inactivity."
   },
   {
     id: "settings-ui-json",
@@ -251,7 +251,7 @@ export const DEFAULT_TIPS = [
     title: "Keyboard Shortcuts Reference",
     category: "Navigation",
     tag: "Shortcuts",
-    content: "Press **`?`** anywhere in px0 (when not focused on a text input) to view the cheat sheet of all navigation, editing, and review shortcuts.",
+    content: "Press **`?`** anywhere in Javelin (when not focused on a text input) to view the cheat sheet of all navigation, editing, and review shortcuts.",
     shortcut: "?"
   }
 ];

@@ -6,6 +6,8 @@
 import { $, esc } from './state.js';
 import { listThemes, currentTheme, setTheme, getStoredTheme, chooseThemePreference } from './theme.js';
 import { showMetrics, initMetricsMenu } from './metricsview.js';
+import { openTab, syncTabs, initWorkbenchTabs } from './workbenchtabs.js';
+import { initServices, tickServices } from './workbenchservices.js';
 
 const req = async (path, body) => {
   const opts = body === undefined ? {} : {
@@ -116,8 +118,9 @@ initMetricsMenu(refreshMetrics);
 
 /* ---------- helpers ---------- */
 
-const msg = text => {
+const msg = (text, ok = false) => {
   const el = $('#wb-msg');
+  el.classList.toggle('ok', ok);
   el.textContent = text || '';
   el.hidden = !text;
 };
@@ -213,22 +216,32 @@ function attachComplete(input, list, onFolder) {
 
 /* ---------- recent ---------- */
 
-// A known workspace opens by visiting its URL: the holding page there starts
-// it, so plain links work, including Cmd/Ctrl-click into a new tab.
+// A click opens a project tab. The row is still a plain link to the workspace
+// on its own, for Cmd/Ctrl-click into a browser tab; the holding page there
+// starts it.
 function rowHtml(it) {
   const pr = it.kind === 'pr';
   const title = pr ? (it.title || `#${it.number}`) : it.title || it.path;
   const sub = it.state === 'starting' && it.progress ? it.progress : pr ? `${it.repo}#${it.number}` : tildify(it.path);
   const st = it.state === 'stopped' && !it.error ? '' :
     `<span class="wb-state ${esc(it.state)}" title="${esc(it.error || it.state)}">${esc(it.state === 'stopped' ? 'exited' : it.state)}</span>`;
+  const app = it.app;
+  const live = app && (app.state === 'starting' || app.state === 'running');
+  const appHtml = !app ? '' : `<span class="wb-app">
+      ${app.state === 'stopped' ? '' : `<span class="wb-state ${esc(app.state)}" title="${esc(app.error || 'app ' + app.state)}">${esc(live && app.port ? ':' + app.port : 'app ' + app.state)}</span>`}
+      ${app.state === 'running' && app.port ? '<button type="button" class="wb-btn" data-act="app-visit" title="Open the running app in a new tab">Visit</button>' : ''}
+      ${app.state === 'stopped' ? '' : '<button type="button" class="wb-btn" data-act="app-log">Log</button>'}
+      <button type="button" class="wb-btn" data-act="${live ? 'app-stop' : 'app-start'}" title="${live ? 'Stop the app' : 'Run the app without opening the project'}">${live ? 'Stop' : 'Start'}</button>
+    </span>`;
   return `<li><a class="wb-row" href="${esc(it.href)}" data-id="${esc(it.id)}">
     <span class="wb-ico${pr ? ' pr' : ''}">${pr ? ICON_PR : ICON_DIR}</span>
     <span class="wb-text"><span class="wb-title">${esc(title)}</span><span class="wb-sub">${esc(sub)}</span></span>
     ${st}
+    ${appHtml}
     <span class="wb-when">${esc(ago(it.lastOpened))}</span>
     <span class="wb-acts">
       <button type="button" data-act="pin" class="${it.pinned ? 'on' : ''}" title="${it.pinned ? 'Unpin' : 'Pin to top'}" aria-label="${it.pinned ? 'Unpin' : 'Pin'}">${it.pinned ? '★' : '☆'}</button>
-      ${it.state === 'running' ? '<button type="button" data-act="stop" title="Stop this workspace" aria-label="Stop">■</button>' : ''}
+      ${it.state === 'running' ? '<button type="button" data-act="stop" title="Close this workspace" aria-label="Close">■</button>' : ''}
       <button type="button" data-act="remove" title="Remove from the list" aria-label="Remove">✕</button>
     </span>
   </a></li>`;
@@ -243,7 +256,8 @@ function renderRecent() {
   $('#wb-recent').innerHTML = html;
   $('#wb-recent-empty').hidden = state.items.length > 0;
   const n = state.items.filter(i => i.state === 'running').length;
-  $('#st-running').textContent = n ? `${n} running` : '';
+  const apps = state.items.filter(i => i.app?.state === 'running').length;
+  $('#st-running').textContent = [n && `${n} open`, apps && `${apps} ${apps === 1 ? 'app' : 'apps'} running`].filter(Boolean).join(' · ');
 }
 
 async function refresh() {
@@ -259,12 +273,34 @@ async function refresh() {
     lastSig = sig;
     renderRecent();
   }
+  if (tabsReady) syncTabs();
+  else {
+    tabsReady = true;
+    initWorkbenchTabs({ req, items: () => state.items, runApp, refresh });
+  }
   $('#st-ver').textContent = state.version ? 'v' + state.version : '';
   const cwd = $('#wb-cwd');
   cwd.hidden = !state.cwd;
   cwd.textContent = 'Open ' + tildify(state.cwd);
-  cwd.title = 'Open the folder px0 was started in: ' + state.cwd;
+  cwd.title = 'Open the folder Javelin was started in: ' + state.cwd;
   if (!browsePath) browse(state.cwd);
+}
+
+let tabsReady = false;
+
+async function runApp(id, start, btn) {
+  msg('');
+  btn.disabled = true;
+  btn.textContent = start ? 'Starting…' : 'Stopping…';
+  try {
+    await req('api/wb/app/' + (start ? 'start' : 'stop'), { id });
+  } catch (e) {
+    msg(e.message);
+    if ($('#wb-app').hidden) alert(e.message);
+  }
+  btn.disabled = false;
+  lastSig = ''; // redraw the button even when nothing changed
+  await refresh();
 }
 
 /* ---------- opening ---------- */
@@ -277,7 +313,9 @@ async function open(target, clone) {
       askForClone(target, r.repo, r.managed);
       return;
     }
-    location.href = new URL(r.href, document.baseURI).href;
+    cancelClone();
+    await refresh(); // the tab needs the new item
+    openTab(r.id, 'code');
   } catch (e) {
     msg(e.message);
   }
@@ -352,19 +390,37 @@ $('#wb-clone-managed').addEventListener('click', () => pendingPR && open(pending
 $('#wb-clone-cancel').addEventListener('click', cancelClone);
 $('#wb-cwd').addEventListener('click', () => open(state.cwd));
 $('#wb-open-here').addEventListener('click', () => browsePath && useFolder(browsePath));
+$('#wb-add').addEventListener('click', async () => {
+  msg('');
+  try {
+    const r = await req('api/wb/add', { path: browsePath });
+    msg(r.added ? `Added ${r.added} ${r.added === 1 ? 'project' : 'projects'}.` : 'Those projects are already listed.', true);
+  } catch (e) { msg(e.message); }
+  refresh();
+});
 $('#wb-up').addEventListener('click', e => { const p = e.currentTarget.dataset.path; if (p) browse(p); });
 $('#wb-hidden').addEventListener('change', () => browse(browsePath));
 
 $('#wb-recent').addEventListener('click', async e => {
   const btn = e.target.closest('button[data-act]');
-  if (!btn) return;
+  const row = e.target.closest('.wb-row');
+  if (!btn) {
+    if (!row || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    openTab(row.dataset.id);
+    return;
+  }
   e.preventDefault();
-  const id = btn.closest('.wb-row').dataset.id;
+  const id = row.dataset.id;
   const it = state.items.find(i => i.id === id);
   try {
     if (btn.dataset.act === 'pin') await req('api/wb/pin', { id, pinned: !it?.pinned });
     else if (btn.dataset.act === 'stop') await req('api/wb/stop', { id });
-    else if (btn.dataset.act === 'remove') await req('api/wb/remove', { id });
+    else if (btn.dataset.act === 'remove') { await req('api/wb/remove', { id }); }
+    else if (btn.dataset.act === 'app-start') await runApp(id, true, btn);
+    else if (btn.dataset.act === 'app-stop') await runApp(id, false, btn);
+    else if (btn.dataset.act === 'app-log') openTab(id, 'app');
+    else if (btn.dataset.act === 'app-visit') window.open(`http://localhost:${it.app.port}/`, '_blank', 'noopener');
   } catch (err) {
     msg(err.message);
   }
@@ -391,7 +447,13 @@ document.addEventListener('keydown', e => {
 });
 
 // Keep states and the status bar current while the page is in view.
-const tick = () => { if (!document.hidden) { refresh(); refreshMetrics(); } };
+initServices(req);
+const tick = () => {
+  if (document.hidden) return;
+  refresh();
+  refreshMetrics();
+  if (!$('#wb-app').hidden) tickServices();
+};
 setInterval(tick, 2000);
 document.addEventListener('visibilitychange', tick);
 tick();

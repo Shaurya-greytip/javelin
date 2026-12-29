@@ -1,4 +1,4 @@
-.PHONY: all build update install web build-web test dist publish clean help
+.PHONY: all app build update install web build-web test dist publish clean help
 
 VERSION ?= $(shell cat VERSION 2>/dev/null | tr -d ' \r\n')
 # Support 'make publish 0.2.0' where target argument is passed as next goal
@@ -30,6 +30,7 @@ all: build
 help:
 	@echo "px0 make targets:"
 	@echo "  make build             - build px0 binary and replace local installed binary"
+	@echo "  make app               - build the Mac app, dist/Javelin.app"
 	@echo "  make update            - alias for make build (build and replace installed binary)"
 	@echo "  make install           - install px0 to ~/.local/bin/px0 (or INSTALL_PATH=...)"
 	@echo "  make web               - bundle web assets (JS/CSS/themes)"
@@ -56,6 +57,11 @@ build: web
 	go build -trimpath -ldflags="$(LDFLAGS)" -o px0 .
 	@echo "Built ./px0 ($$(du -h px0 | cut -f1))"
 	@./scripts/replace-local.sh ./px0
+
+# The Mac app: px0 in its own window (mac/).
+app: web
+	go build -trimpath -ldflags="$(LDFLAGS)" -o px0 .
+	./mac/build.sh
 
 update: build
 

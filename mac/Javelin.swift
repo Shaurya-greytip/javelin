@@ -1,0 +1,170 @@
+// A native window around the px0 workbench: it starts the bundled px0 and shows
+// it in the system web view, so there is no browser engine to ship.
+import Cocoa
+import WebKit
+
+final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+    var window: NSWindow!
+    var web: WKWebView!
+    let server = Process()
+    let hold = Pipe() // px0 exits when this closes, even if we crash
+    var origin = ""
+    var quitting = false
+    var titleWatch: NSKeyValueObservation?
+
+    func applicationDidFinishLaunching(_ note: Notification) {
+        buildMenu()
+        let config = WKWebViewConfiguration()
+        // The page draws its tabs in the title bar and leaves room for the window buttons.
+        config.userContentController.addUserScript(WKUserScript(source: "document.documentElement.classList.add('px0-desktop')", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        config.userContentController.add(self, name: "drag")
+        web = WKWebView(frame: .zero, configuration: config)
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1400, height: 880), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.title = "Javelin"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = NSColor(red: 0.094, green: 0.094, blue: 0.145, alpha: 1)
+        window.minSize = NSSize(width: 800, height: 500)
+        window.contentView = web
+        window.isReleasedWhenClosed = false
+        window.center()
+        window.setFrameAutosaveName("main")
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        titleWatch = web.observe(\.title) { [weak self] v, _ in if let t = v.title, !t.isEmpty { self?.window.title = t } }
+        start()
+    }
+
+    func start() {
+        let out = Pipe()
+        server.executableURL = Bundle.main.url(forResource: "px0", withExtension: nil)
+        server.arguments = ["-desktop"]
+        server.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
+        server.standardInput = hold
+        server.standardOutput = out
+        server.terminationHandler = { _ in DispatchQueue.main.async { self.fail("Javelin stopped unexpectedly.") } }
+        do { try server.run() } catch { return fail(error.localizedDescription) }
+        DispatchQueue.global().async {
+            var text = ""
+            var found = false
+            while true { // keep reading, so px0 never blocks on a full pipe
+                let d = out.fileHandleForReading.availableData
+                if d.isEmpty { return }
+                if found { continue }
+                text += String(decoding: d, as: UTF8.self)
+                for line in text.components(separatedBy: "\n").dropLast() where line.hasPrefix("px0-ready ") {
+                    found = true
+                    guard let url = URL(string: String(line.dropFirst(10))) else { continue }
+                    DispatchQueue.main.async {
+                        self.origin = "http://\(url.host ?? ""):\(url.port ?? 0)/"
+                        self.web.load(URLRequest(url: url))
+                    }
+                }
+            }
+        }
+    }
+
+    func fail(_ why: String) {
+        if quitting { return }
+        quitting = true
+        let a = NSAlert(); a.messageText = "Javelin has to close"; a.informativeText = why; a.runModal()
+        NSApp.terminate(nil)
+    }
+
+    // MARK: closing
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
+    func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
+        if quitting || origin.isEmpty { return .terminateNow }
+        var answered = false
+        func finish(_ why: String) {
+            if answered { return }
+            answered = true
+            if !why.isEmpty {
+                let a = NSAlert(); a.messageText = "Quit Javelin?"; a.informativeText = why
+                a.addButton(withTitle: "Quit"); a.addButton(withTitle: "Cancel")
+                if a.runModal() != .alertFirstButtonReturn {
+                    window.makeKeyAndOrderFront(nil)
+                    return app.reply(toApplicationShouldTerminate: false)
+                }
+            }
+            app.reply(toApplicationShouldTerminate: true)
+        }
+        web.evaluateJavaScript("window.px0QuitWarning ? px0QuitWarning() : ''") { r, _ in finish(r as? String ?? "") }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { finish("") } // the page hangs
+        return .terminateLater
+    }
+    func applicationWillTerminate(_ note: Notification) { quitting = true } // px0 sees its stdin close, and stops running apps before it exits
+    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool { window.makeKeyAndOrderFront(nil); return true }
+
+    @objc func closeTab(_ sender: Any?) {
+        web.evaluateJavaScript("!!(window.px0CloseTab && px0CloseTab())") { r, _ in if r as? Bool != true { self.window.performClose(nil) } }
+    }
+
+    // MARK: the page
+
+    // The window shows px0 and nothing else; other links open in the browser.
+    func webView(_ v: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = action.request.url else { return decisionHandler(.cancel) }
+        let local = url.scheme == "http" && (url.host == "127.0.0.1" || url.host == "localhost")
+        if let f = action.targetFrame, f.isMainFrame ? url.absoluteString.hasPrefix(origin) && !origin.isEmpty : local || url.absoluteString == "about:blank" {
+            return decisionHandler(.allow)
+        }
+        decisionHandler(.cancel)
+        if action.navigationType == .linkActivated { openOutside(url) }
+    }
+    func webView(_ v: WKWebView, createWebViewWith c: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = action.request.url { openOutside(url) }
+        return nil
+    }
+    func openOutside(_ url: URL) {
+        if url.scheme == "http" || url.scheme == "https" { NSWorkspace.shared.open(url) }
+    }
+    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
+        guard m.frameInfo.isMainFrame, let e = NSApp.currentEvent else { return }
+        if e.clickCount == 2 { window.performZoom(nil) } else { window.performDrag(with: e) }
+    }
+    func webView(_ v: WKWebView, runJavaScriptAlertPanelWithMessage m: String, initiatedByFrame f: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let a = NSAlert(); a.messageText = m
+        a.beginSheetModal(for: window) { _ in completionHandler() }
+    }
+    func webView(_ v: WKWebView, runJavaScriptConfirmPanelWithMessage m: String, initiatedByFrame f: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let a = NSAlert(); a.messageText = m
+        a.addButton(withTitle: "OK"); a.addButton(withTitle: "Cancel")
+        a.beginSheetModal(for: window) { r in completionHandler(r == .alertFirstButtonReturn) }
+    }
+    func webView(_ v: WKWebView, runJavaScriptTextInputPanelWithPrompt m: String, defaultText: String?, initiatedByFrame f: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
+        let a = NSAlert(); a.messageText = m
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24)); field.stringValue = defaultText ?? ""
+        a.accessoryView = field
+        a.addButton(withTitle: "OK"); a.addButton(withTitle: "Cancel")
+        a.beginSheetModal(for: window) { r in completionHandler(r == .alertFirstButtonReturn ? field.stringValue : nil) }
+    }
+
+    // MARK: menu
+
+    func buildMenu() {
+        let bar = NSMenu()
+        func add(_ title: String, _ items: [(String, Selector, String)?]) {
+            let m = NSMenu(title: title), top = NSMenuItem()
+            for i in items {
+                if let (t, s, k) = i { m.addItem(withTitle: t, action: s, keyEquivalent: k) } else { m.addItem(.separator()) }
+            }
+            top.submenu = m
+            bar.addItem(top)
+        }
+        add("Javelin", [("About Javelin", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), nil, ("Hide Javelin", #selector(NSApplication.hide(_:)), "h"), ("Quit Javelin", #selector(NSApplication.terminate(_:)), "q")])
+        add("Edit", [("Undo", Selector(("undo:")), "z"), ("Redo", Selector(("redo:")), "Z"), nil, ("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")])
+        add("View", [("Reload Window", #selector(WKWebView.reload(_:)), ""), ("Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "")])
+        add("Window", [("Close Tab", #selector(closeTab(_:)), "w"), ("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m")])
+        NSApp.mainMenu = bar
+    }
+}
+
+let app = NSApplication.shared
+let delegate = App()
+app.delegate = delegate
+app.setActivationPolicy(.regular)
+app.run()

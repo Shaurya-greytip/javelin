@@ -83,3 +83,34 @@ What you opened, and which clone each repository's PRs use, is saved in `$XDG_ST
 ## Flags
 
 The workbench passes `-no-lsp`, `-no-git`, `-no-agent`, `-no-telemetry` and `-agent` on to every workspace it opens. `-host`, `-port`, `-base-path` and `-no-open` apply to the workbench itself. To open the current directory directly, as before, run `px0 .`.
+
+## Project tabs
+
+Projects opened from the workbench become tabs in one window. Each tab switches between:
+
+- **Code**: the px0 workspace. It loads when first shown, and closing the tab stops it.
+- **Git**: Twig, a separate small Git client. px0 looks for it in `$PX0_TWIG`, on the `PATH`, in a `twig` folder next to px0's own, then inside the Mac app.
+- **App**: start, stop and the live log of the project's Spring Boot app.
+
+`Cmd/Ctrl+Alt+]` and `[` switch tabs. `Cmd/Ctrl`-click a project to open it in a browser tab of its own.
+
+## Running apps
+
+Maven and Gradle projects have a **Start** button, which runs `spring-boot:run` or `bootRun` without opening the project. **Add projects** lists every Maven and Gradle project in the browsed folder.
+
+- The project needs a Maven or Gradle wrapper, or the tool on your `PATH`. px0 picks a JDK the build supports.
+- Apps inherit px0's environment, so `SPRING_PROFILES_ACTIVE=dev px0` applies to all of them.
+- A project with several applications is not started. Add the folder of the one to run instead.
+- Apps stop when px0 stops. They can only be started from the computer px0 runs on.
+
+## Services
+
+The **Services** panel lists Homebrew services and Docker containers, with **Start**, **Stop**, **Restart** and **Log**. There is nothing to configure: the list is whatever `brew services list` and `docker ps --all` report, and the buttons run the same commands you would. Containers of one Compose project are grouped, with **Start all** and **Stop all**.
+
+- As with the command, `brew services start` also starts the service at login, and `stop` ends that.
+- If the Docker engine is off, **Start Docker** opens the Docker app (macOS).
+- Compose projects appear once their containers have been created with `docker compose up`.
+
+## Mac app
+
+`make app` builds `dist/Javelin.app`: the workbench in its own window, with the tabs in the title bar. It needs Apple's command line tools. `Cmd+W` closes a project tab. px0 itself runs only while the window is open.

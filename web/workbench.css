@@ -2,7 +2,7 @@
    (workbench.go). Built from the app's own pieces in style.css (logo, panel
    heads, the #status bar, metrics chip and menu, kbd, toast); this file only
    lays them out. Colours come from theme tokens only. */
-#wb-app { display: flex; flex-direction: column; height: 100vh; }
+#wb-app { display: flex; flex-direction: column; }
 .wb-scroll { flex: 1; min-height: 0; overflow: auto; }
 .wb .grow { flex: 1; }
 .wb-faint { color: var(--faint); }
@@ -34,6 +34,7 @@
 .wb-keys { margin: 8px 0 0; color: var(--faint); font-size: 11px; }
 .wb-keys kbd { padding: 1px 4px; }
 .wb-msg { margin: 8px 0 0; color: var(--err); font-size: 12px; }
+.wb-msg.ok { color: var(--dim); }
 
 /* Folder completion under a path input. */
 .wb-suggest {
@@ -120,3 +121,47 @@
 .wb-spin { width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: wb-spin 0.8s linear infinite; }
 @keyframes wb-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .wb-spin { animation: none; } }
+
+/* Running apps (workbench_run.go) */
+.wb-app { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.wb-app .wb-btn { padding: 2px 8px; font-size: 11px; }
+
+/* The merged window (workbenchtabs.js): project tabs over the project list,
+   the workspaces and Git views (frames), and the app log. */
+body.wb { display: flex; flex-direction: column; height: 100vh; }
+#wb-app, #wb-log { flex: 1; min-height: 0; }
+#wb-app[hidden], #wb-log[hidden], #wb-tabs[hidden] { display: none; }
+#wb-frames { display: contents; }
+#wb-frames > iframe { flex: 1; min-height: 0; width: 100%; border: 0; }
+#wb-frames > [hidden] { display: none; }
+.wb-note { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--dim); }
+#wb-tabs { flex: none; display: flex; align-items: stretch; height: 32px; padding-right: 8px; background: var(--bg2); border-bottom: 1px solid var(--line); overflow-x: auto; }
+.wb-tab { display: inline-flex; align-items: center; flex: none; padding: 0 12px; border-right: 1px solid var(--line); color: var(--dim); font-size: 12px; }
+.wb-tab button { height: 100%; display: inline-flex; align-items: center; gap: 6px; color: inherit; }
+.wb-tab.on { background: var(--bg); color: var(--fg); box-shadow: inset 0 2px 0 var(--accent); }
+.wb-tab:hover { color: var(--fg); }
+.wb-tab-x { margin: 0 -6px 0 6px; padding: 0 4px; font-size: 10px; opacity: .6; }
+.wb-tab-x:hover { opacity: 1; }
+.wb-views { display: inline-flex; align-self: center; flex: none; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.wb-views button { padding: 2px 10px; font-size: 11px; color: var(--dim); }
+.wb-views button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+#wb-log { display: flex; flex-direction: column; }
+#wb-log pre { flex: 1; min-height: 0; margin: 0; padding: 8px 12px; overflow: auto; font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+#wb-log .wb-btn { padding: 2px 10px; font-size: 11px; }
+#wb-log .panel-head { text-transform: none; letter-spacing: 0; }
+/* In the Mac app the tab bar is the title bar; the window buttons sit on its left. */
+.px0-desktop #wb-tabs { height: 36px; padding-left: 78px; -webkit-user-select: none; user-select: none; }
+.px0-desktop .wb-tab:first-child { border-left: 1px solid var(--line); }
+
+/* Services (workbenchservices.js) */
+.wb-left { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.wb-left .wb-list { max-height: 40vh; }
+.wb-svc-source { padding: 6px 12px 2px; color: var(--faint); font-size: 11px; font-weight: 600; }
+.wb-svc-group { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 12px; color: var(--dim); }
+.wb-svc-group .wb-btn, .wb-svc-note .wb-btn { padding: 2px 8px; font-size: 11px; }
+.wb-svc-note { padding: 4px 12px 8px; color: var(--faint); font-size: 12px; }
+.wb-panel > .wb-msg { padding: 0 12px; overflow-wrap: anywhere; }
+#wb-services .wb-btn:disabled { opacity: .5; }
+#wb-services-logbox { border-top: 1px solid var(--line); }
+#wb-services-logbox .panel-head { text-transform: none; letter-spacing: 0; }
+#wb-services-log { margin: 0; padding: 8px 12px; height: 30vh; overflow: auto; font: 11px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }

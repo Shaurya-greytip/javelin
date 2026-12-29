@@ -1,3 +1,5 @@
+> **Javelin** is a Java-focused fork of [px0](https://github.com/px0-ai/px0) by Arpit Bhayani (MIT). It adds Java navigation, project tabs, running apps and services, and a Mac app (`make app`). The command and settings folder are still called `px0`.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://px0.ai/logo/px0-logo-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="https://px0.ai/logo/px0-logo-light.png">

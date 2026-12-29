@@ -843,14 +843,18 @@ export async function launchPR(target) {
 // Inside the workbench the PR becomes one more workspace there, in a new tab,
 // instead of a separate px0 on its own port. The tab is opened before the
 // request so the browser still counts it as the user's own action.
+// In a project tab of the workbench it becomes another project tab.
 async function launchPRInWorkbench(target) {
-  const tab = window.open('about:blank', '_blank');
+  /** @type {any} */
+  const wb = self !== top && top;
+  const tab = wb ? null : window.open('about:blank', '_blank');
   try {
     const r = await fetch(new URL(S.meta.workbench + 'api/wb/open', location.origin), {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target }),
     });
     const j = await r.json();
     if (j.error) throw new Error(j.error);
+    if (wb) { wb.px0OpenTab(j.id); return; }
     const href = new URL(j.href, location.origin).href;
     if (tab) tab.location.href = href;
     else location.href = href;

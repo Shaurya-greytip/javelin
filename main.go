@@ -46,7 +46,8 @@ func main() {
 		showVer      = flag.Bool("version", false, "print version and exit")
 		showVerShort = flag.Bool("v", false, "print version and exit (shorthand)")
 		doUpdate     = flag.Bool("update", false, "check for and install latest version of px0")
-		noUpdate     = flag.Bool("no-update", false, "do not auto-update px0 on startup")
+		noUpdate     = flag.Bool("no-update", true, "do not auto-update px0 on startup (on in this fork: official releases lack its changes)")
+		desktop      = flag.Bool("desktop", false, "serve the Mac app's window (used by Javelin.app)")
 		noColor      = flag.Bool("no-color", false, "disable colour output")
 		quiet        = flag.Bool("quiet", false, "suppress narration")
 		verbose      = flag.Bool("verbose", false, "log startup steps, requests, searches, symbols, and agent prompts to terminal")
@@ -105,7 +106,11 @@ func main() {
 		if *agentCmd != "" {
 			childArgs = append(childArgs, "-agent", *agentCmd)
 		}
-		runWorkbench(*host, *port, *basePathFlag, !*noOpen, !*noUpdate, childArgs)
+		if *desktop {
+			useLoginPath()
+			*host, *port, *noOpen = "127.0.0.1", desktopPort, true
+		}
+		runWorkbench(*host, *port, *basePathFlag, !*noOpen, !*noUpdate, *desktop, childArgs)
 		return
 	}
 
@@ -370,8 +375,8 @@ func main() {
 
 // runWorkbench serves the workbench until interrupted, then stops every
 // workspace it started.
-func runWorkbench(host string, port int, basePathFlag string, open, doAutoUpdate bool, childArgs []string) {
-	if u := runningWorkbench(); u != "" {
+func runWorkbench(host string, port int, basePathFlag string, open, doAutoUpdate, desktop bool, childArgs []string) {
+	if u := runningWorkbench(); u != "" && !desktop {
 		ui.Status("ok", "workbench already running", u, 0, os.Stdout)
 		if open {
 			openBrowser(u)
@@ -427,7 +432,11 @@ func runWorkbench(host string, port int, basePathFlag string, open, doAutoUpdate
 	}
 
 	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	if desktop {
+		followWindow(u, stop)
+	}
+	// A closed terminal must not leave apps started here running.
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	interrupted := false
 	go func() {
 		<-stop

@@ -1,0 +1,466 @@
+package main
+
+// Running apps from the workbench: a Maven or Gradle Spring Boot project in
+// the list can be started and stopped, and its log read, without opening the
+// workspace. The app belongs to the workbench: it stops when px0 does.
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	wbAppLogLines  = 3000             // lines kept per app
+	wbAppStopGrace = 10 * time.Second // Spring's shutdown hooks run in this time
+	wbMaxProjects  = 40               // projects one "add projects" may add
+)
+
+type wbApp struct {
+	state   string // "starting", "running", "stopped", "failed"
+	err     string
+	port    int
+	started time.Time
+	halted  bool // stopped on request, so its exit status is no failure
+	cmd     *exec.Cmd
+	done    chan struct{}
+	log     []string
+	dropped int // lines already trimmed from the front of log
+}
+
+type wbAppView struct {
+	State string `json:"state"`
+	Error string `json:"error,omitempty"`
+	Port  int    `json:"port,omitempty"`
+}
+
+// wbApps holds the apps by workspace id.
+type wbApps struct {
+	mu     sync.Mutex
+	byID   map[string]*wbApp
+	closed bool
+}
+
+// view describes a project's app, or nil for a folder with nothing to run.
+func (a *wbApps) view(it wbItem) *wbAppView {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if app := a.byID[it.ID]; app != nil {
+		return &wbAppView{State: app.state, Error: app.err, Port: app.port}
+	}
+	if it.Kind == "dir" && hasBuildFile(it.Path) {
+		return &wbAppView{State: "stopped"}
+	}
+	return nil
+}
+
+func (app *wbApp) active() bool { return app.state == "starting" || app.state == "running" }
+
+func (a *wbApps) start(it wbItem) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.closed {
+		return errors.New("Javelin is shutting down")
+	}
+	if app := a.byID[it.ID]; app != nil && app.active() {
+		return nil
+	}
+	cmd, err := runCommand(it.Path)
+	if err != nil {
+		return err
+	}
+	app := &wbApp{state: "starting", started: time.Now(), cmd: cmd, done: make(chan struct{})}
+	add := func(line string) {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		app.add(line)
+	}
+	app.add("$ " + strings.Join(cmd.Args, " "))
+	out := &lineWriter{fn: add}
+	cmd.Stdout, cmd.Stderr = out, out
+	cmd.WaitDelay = wbStopGrace
+	ownGroup(cmd)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	a.byID[it.ID] = app
+	go func() {
+		err := cmd.Wait()
+		killGroup(cmd) // whatever outlived the build tool
+		out.Flush()
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		app.port = 0
+		if err != nil && !app.halted {
+			app.state, app.err = "failed", app.failure()
+		} else {
+			app.state = "stopped"
+		}
+		close(app.done)
+	}()
+	return nil
+}
+
+var (
+	ansiCodes  = regexp.MustCompile("\x1b\\[[0-9;?]*[A-Za-z]")
+	appPort    = regexp.MustCompile(`\b(?:Tomcat|Netty|Jetty|Undertow) started on ports?(?:\(s\))?:? (\d+)`)
+	appStarted = regexp.MustCompile(`: Started \S+ in [\d.]+ seconds`)
+)
+
+// add records a line of output and learns the port and readiness from it.
+// The caller holds the lock.
+func (app *wbApp) add(line string) {
+	line = ansiCodes.ReplaceAllString(line, "")
+	app.log = append(app.log, line)
+	if n := len(app.log) - wbAppLogLines; n > 0 {
+		app.log = append([]string(nil), app.log[n:]...)
+		app.dropped += n
+	}
+	if m := appPort.FindStringSubmatch(line); m != nil && app.port == 0 { // a management port comes later
+		app.port, _ = strconv.Atoi(m[1])
+	}
+	if app.state == "starting" && appStarted.MatchString(line) {
+		app.state = "running"
+	}
+}
+
+// failure picks the line that best explains why an app exited.
+func (app *wbApp) failure() string {
+	for _, head := range []string{"Description:", "* What went wrong:"} {
+		for i, l := range app.log {
+			if strings.TrimSpace(l) != head {
+				continue
+			}
+			for _, next := range app.log[i+1:] {
+				if s := strings.TrimSpace(next); s != "" {
+					return s
+				}
+			}
+		}
+	}
+	for _, l := range app.log {
+		if strings.Contains(l, "ERROR") || strings.Contains(l, "error:") {
+			return strings.TrimSpace(l)
+		}
+	}
+	return "it exited; see the log"
+}
+
+func (a *wbApps) stop(id string) {
+	a.mu.Lock()
+	app := a.byID[id]
+	if app == nil || !app.active() {
+		a.mu.Unlock()
+		return
+	}
+	app.halted = true
+	a.mu.Unlock()
+	stopGroup(app.cmd)
+	select {
+	case <-app.done:
+	case <-time.After(wbAppStopGrace):
+		killGroup(app.cmd)
+		<-app.done
+	}
+}
+
+func (a *wbApps) close() {
+	a.mu.Lock()
+	a.closed = true
+	var ids []string
+	for id := range a.byID {
+		ids = append(ids, id)
+	}
+	a.mu.Unlock()
+	var wg sync.WaitGroup
+	for _, id := range ids {
+		wg.Add(1)
+		go func() { defer wg.Done(); a.stop(id) }()
+	}
+	wg.Wait()
+}
+
+/* ---------- what to run ---------- */
+
+// runCommand works out how to start the Spring Boot app in root.
+func runCommand(root string) (*exec.Cmd, error) {
+	mods := bootModules(root)
+	switch {
+	case len(mods) == 0:
+		return nil, errors.New("no Spring Boot application found in this project")
+	case len(mods) > 1:
+		return nil, fmt.Errorf("this project has %d applications (%s); add the folder of the one to run", len(mods), strings.Join(mods, ", "))
+	}
+	mod := mods[0]
+	dir := filepath.Join(root, mod)
+	jdks := findJDKs()
+	var cmd *exec.Cmd
+	var java string
+	if exists(dir, "pom.xml") {
+		tool, err := buildTool(root, "mvnw", "mvn", "Maven")
+		if err != nil {
+			return nil, err
+		}
+		cmd = exec.Command(tool, "-B", "-f", filepath.Join(dir, "pom.xml"), "spring-boot:run")
+		java = mavenJDK(jdks, dir, root)
+	} else {
+		// A module opened on its own still builds with its parent's wrapper.
+		top := gradleRoot(root)
+		if why := gradleBlocked(top, jdks); why != "" {
+			return nil, errors.New(why)
+		}
+		tool, err := buildTool(top, "gradlew", "gradle", "Gradle")
+		if err != nil {
+			return nil, err
+		}
+		// Without a daemon nothing stays in memory once the app stops.
+		cmd = exec.Command(tool, "-p", dir, "--no-daemon", "--console=plain", "bootRun")
+		java = gradleJDK(top, jdks)
+	}
+	cmd.Dir = root
+	cmd.Env = os.Environ()
+	if java != "" {
+		cmd.Env = append(cmd.Env, "JAVA_HOME="+java)
+	}
+	return cmd, nil
+}
+
+func buildTool(root, wrapper, tool, name string) (string, error) {
+	if runtime.GOOS == "windows" {
+		for _, ext := range []string{".bat", ".cmd"} {
+			if exists(root, wrapper+ext) {
+				return filepath.Join(root, wrapper+ext), nil
+			}
+		}
+	} else if st, err := os.Stat(filepath.Join(root, wrapper)); err == nil {
+		if st.Mode()&0o111 == 0 {
+			return "", fmt.Errorf("%s is not executable; run: chmod +x %s", wrapper, wrapper)
+		}
+		return filepath.Join(root, wrapper), nil
+	}
+	if p, err := exec.LookPath(tool); err == nil {
+		return p, nil
+	}
+	return "", fmt.Errorf("%s is not installed, and the project has no %s wrapper", name, wrapper)
+}
+
+func gradleRoot(dir string) string {
+	for d := dir; ; {
+		if exists(d, "gradlew") || exists(d, "settings.gradle") || exists(d, "settings.gradle.kts") {
+			return d
+		}
+		up := filepath.Dir(d)
+		if up == d {
+			return dir
+		}
+		d = up
+	}
+}
+
+var pomJava = regexp.MustCompile(`<(?:java\.version|maven\.compiler\.release|maven\.compiler\.source)>\s*(?:1\.)?(\d+)`)
+
+// mavenJDK picks the oldest installed JDK new enough for the project: compiler
+// plugins such as Lombok tend to break on the newest ones.
+func mavenJDK(jdks []jdk, dirs ...string) string {
+	want := 17
+	for _, d := range dirs {
+		b, _ := os.ReadFile(filepath.Join(d, "pom.xml"))
+		if m := pomJava.FindSubmatch(b); m != nil {
+			want, _ = strconv.Atoi(string(m[1]))
+			break
+		}
+	}
+	best := ""
+	for _, k := range jdks { // newest first
+		if k.major >= want {
+			best = k.home
+		}
+	}
+	return best
+}
+
+// bootModules lists the modules, relative to root, that hold a class with
+// @SpringBootApplication.
+func bootModules(root string) []string {
+	var mods []string
+	filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if e.IsDir() {
+			name := e.Name()
+			rel, _ := filepath.Rel(root, p)
+			if p != root && (strings.HasPrefix(name, ".") || name == "node_modules" || name == "target" || name == "build") ||
+				strings.Count(rel, string(filepath.Separator)) > 15 {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if ext := filepath.Ext(p); ext != ".java" && ext != ".kt" {
+			return nil
+		}
+		i := strings.Index(p, filepath.FromSlash("/src/main/"))
+		if i < len(root) || !isProject(p[:i]) {
+			return nil
+		}
+		b, err := os.ReadFile(p)
+		if err != nil || !bootApp.Match(b) {
+			return nil
+		}
+		mod, _ := filepath.Rel(root, p[:i])
+		if len(mods) == 0 || mods[len(mods)-1] != mod {
+			mods = append(mods, mod)
+		}
+		return nil
+	})
+	return mods
+}
+
+var bootApp = regexp.MustCompile(`(?m)^\s*@SpringBootApplication\b`)
+
+/* ---------- HTTP ---------- */
+
+// localRunner lets only this machine start apps or read their logs, even when
+// px0 was made reachable from the network.
+func localRunner(w http.ResponseWriter, r *http.Request) bool {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if ip := net.ParseIP(host); err != nil || ip == nil || !ip.IsLoopback() {
+		fail(w, http.StatusForbidden, "apps can only be run from the computer Javelin is on")
+		return false
+	}
+	return true
+}
+
+func (wb *workbench) handleAppStart(w http.ResponseWriter, r *http.Request) {
+	it, ok := wb.appPost(w, r)
+	if !ok {
+		return
+	}
+	if err := wb.apps.start(it); err != nil {
+		fail(w, http.StatusBadRequest, it.Title+": "+err.Error())
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+func (wb *workbench) handleAppStop(w http.ResponseWriter, r *http.Request) {
+	it, ok := wb.appPost(w, r)
+	if !ok {
+		return
+	}
+	wb.apps.stop(it.ID)
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+func (wb *workbench) appPost(w http.ResponseWriter, r *http.Request) (wbItem, bool) {
+	if !localPost(w, r) || !localRunner(w, r) {
+		return wbItem{}, false
+	}
+	var body struct {
+		ID string `json:"id"`
+	}
+	if readJSONBody(r, &body) != nil {
+		fail(w, http.StatusBadRequest, "bad request")
+		return wbItem{}, false
+	}
+	it, ok := wb.store.Get(body.ID)
+	if !ok || it.Kind != "dir" {
+		fail(w, http.StatusNotFound, "unknown project")
+		return wbItem{}, false
+	}
+	return it, true
+}
+
+// handleAppLog returns the log lines after number `from`, and the number to
+// ask from next.
+func (wb *workbench) handleAppLog(w http.ResponseWriter, r *http.Request) {
+	if !trustedGet(w, r) || !localRunner(w, r) {
+		return
+	}
+	q := r.URL.Query()
+	from, _ := strconv.Atoi(q.Get("from"))
+	lines, next, run := []string{}, 0, int64(0)
+	wb.apps.mu.Lock()
+	if app := wb.apps.byID[q.Get("id")]; app != nil {
+		next, run = app.dropped+len(app.log), app.started.UnixNano()
+		if q.Get("run") != strconv.FormatInt(run, 10) { // restarted since: a new log
+			from = 0
+		}
+		lines = append(lines, app.log[min(max(from-app.dropped, 0), len(app.log)):]...)
+	}
+	wb.apps.mu.Unlock()
+	writeJSON(w, map[string]any{"lines": lines, "next": next, "run": strconv.FormatInt(run, 10)})
+}
+
+// handleAdd lists a project without opening it: the folder itself, or, when it
+// is not a project, the projects directly inside it.
+func (wb *workbench) handleAdd(w http.ResponseWriter, r *http.Request) {
+	if !localPost(w, r) {
+		return
+	}
+	var body struct {
+		Path string `json:"path"`
+	}
+	if readJSONBody(r, &body) != nil || body.Path == "" {
+		fail(w, http.StatusBadRequest, "path is required")
+		return
+	}
+	dir, err := expandPath(body.Path, wb.cwd)
+	if err != nil {
+		fail(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	found := projectsIn(dir)
+	if len(found) == 0 {
+		fail(w, http.StatusBadRequest, "no Maven or Gradle projects in "+tildePath(dir))
+		return
+	}
+	added := 0
+	err = wb.store.Update(func(f *wbFile) {
+		known := map[string]bool{}
+		for _, it := range f.Items {
+			known[it.ID] = true
+		}
+		for _, p := range found {
+			if it := wbDirItem(p); !known[it.ID] {
+				it.LastOpened = time.Now().UnixMilli()
+				f.Items = append(f.Items, it)
+				added++
+			}
+		}
+	})
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, map[string]any{"added": added, "found": len(found)})
+}
+
+// isProject looks for a build file in dir itself, not below it.
+func isProject(dir string) bool { return exists(dir, "pom.xml") || hasGradle(dir) }
+
+func projectsIn(dir string) []string {
+	if isProject(dir) {
+		return []string{dir}
+	}
+	ents, _ := os.ReadDir(dir)
+	var out []string
+	for _, e := range ents {
+		p := filepath.Join(dir, e.Name())
+		if !strings.HasPrefix(e.Name(), ".") && len(out) < wbMaxProjects && isProject(p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
