@@ -77,8 +77,8 @@ Javelin remembers the failure, so the project opens straight in source-only mode
 ### JDK, Lombok and files
 
 - **JDK:** Gradle runs on the newest installed JDK that the project's Gradle version supports. Javelin looks in `JAVA_HOME`, SDKMAN, Gradle's own JDKs, Homebrew and the system's usual folders.
-- **Lombok:** Javelin uses the newest Lombok in your Maven or Gradle cache. To choose the version yourself, save it as `~/.px0/java/lombok.jar`.
-- **Files:** indexes, library sources and project descriptions are kept in `~/.px0/java/`, never in your repository.
+- **Lombok:** Javelin uses the newest Lombok in your Maven or Gradle cache. To choose the version yourself, save it as `~/.javelin/java/lombok.jar`.
+- **Files:** indexes, library sources and project descriptions are kept in `~/.javelin/java/`, never in your repository.
 
 --- | :--- |
 | Go to implementation | `Cmd+Alt+B`, `Cmd+F12` |
@@ -90,8 +90,8 @@ Javelin remembers the failure, so the project opens straight in source-only mode
 - **When the build does not import** (missing JDK, private repository, syntax error, or more than 90 seconds), Javelin switches to source-only navigation: everything declared in your own source still resolves, library classes do not. Click **LSP** for the reason. Editing a build file and refreshing the workspace tries the build again; so does Stop and Start in that menu, which waits up to 15 minutes.
 - **JDK for Gradle**: Javelin picks the newest installed JDK that the project's Gradle version supports.
 - **Gutter icons**: ↑ goes to the method a declaration overrides or implements, ↓ to what implements or overrides it.
-- **Lombok**: put `lombok.jar` in `~/.px0/java/`, or Javelin uses the newest one in the Maven or Gradle cache.
-- Indexes, library sources and project descriptions live in `~/.px0/java/`, never in your repository.
+- **Lombok**: put `lombok.jar` in `~/.javelin/java/`, or Javelin uses the newest one in the Maven or Gradle cache.
+- Indexes, library sources and project descriptions live in `~/.javelin/java/`, never in your repository.
 
 ---
 
@@ -134,7 +134,7 @@ LSP features can be toggled in Settings (`Cmd/Ctrl+,`):
 
 - **LSP: Enabled** (`lsp.enabled`): Master toggle for language server discovery and background communication (defaults to `true`).
 - **LSP: Hover Enabled** (`lsp.hover.enabled`): Enable or disable hover documentation cards (defaults to `true`).
-- **CLI Flag `-no-lsp`**: Run Javelin with LSP completely disabled (`px0 -no-lsp`), relying exclusively on fast regex extraction.
+- **CLI Flag `-no-lsp`**: Run Javelin with LSP completely disabled (`javelin -no-lsp`), relying exclusively on fast regex extraction.
 
 ---
 

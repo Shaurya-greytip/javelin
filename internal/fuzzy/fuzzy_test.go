@@ -21,7 +21,7 @@ func TestFuzzyRanking(t *testing.T) {
 
 	paths := []string{
 		"internal/server/http_server.go",
-		"cmd/px0/main.go",
+		"cmd/javelin/main.go",
 		"web/app.js",
 		"pkg/util/strings.go",
 		"vendor/github.com/x/http/server.go",
@@ -224,7 +224,7 @@ func TestFuzzyUnicodeCaseExpansion(t *testing.T) {
 func BenchmarkFuzzyFind(b *testing.B) {
 	paths := []string{
 		"internal/server/http_server.go",
-		"cmd/px0/main.go",
+		"cmd/javelin/main.go",
 		"web/app.js",
 		"pkg/util/strings.go",
 		"vendor/github.com/x/http/server.go",

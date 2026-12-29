@@ -144,7 +144,7 @@ Git behavior can be customized in Settings (`Cmd/Ctrl+,`):
 - **Diff Editor: Ignore Trim Whitespace** (`diffEditor.ignoreTrimWhitespace`): Ignore leading and trailing whitespace diffs (defaults to `true`).
 - **Commit Message Instructions** (`git.commitMessageInstruction`): Free-text instructions appended to the prompt **Commit with AI** sends to your coding harness (e.g. *"Follow Conventional Commits"* or *"Reference the ticket number in the branch name"*). Defaults to empty. This setting renders as a multi-line textarea in the Settings UI.
 - **Coding Harness & Model**: **Commit with AI** uses the same globally selected harness and model as inline agent edits (`agent.harness`, and its persisted model) — see [Editing with Coding Agents](agent-editing.md).
-- **CLI Flag `-no-git`**: Launch Javelin with Git features completely disabled (`px0 -no-git`) for environments where Git is not installed or when viewing plain directory archives.
+- **CLI Flag `-no-git`**: Launch Javelin with Git features completely disabled (`javelin -no-git`) for environments where Git is not installed or when viewing plain directory archives.
 - **CLI Flag `-no-agent`**: Disables **Commit with AI** along with every other coding-harness feature; Stage/Commit/Push/Pull remain available since they never invoke a harness.
 
 ---

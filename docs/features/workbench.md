@@ -1,6 +1,6 @@
 # Workbench
 
-The workbench is Javelin's main window. It lists your projects, opens them as tabs, runs their apps, and controls Homebrew services and Docker containers. The Mac app opens it, and so does running `px0` with no arguments.
+The workbench is Javelin's main window. It lists your projects, opens them as tabs, runs their apps, and controls Homebrew services and Docker containers. The Mac app opens it, and so does running `javelin` with no arguments.
 
 ---
 
@@ -12,7 +12,7 @@ Javelin opens on your project list, with the tabs you had open last time. It loo
 - **Add projects…** picks a folder and adds every Maven and Gradle project directly inside it to the list, without opening them.
 - **Type a path or paste a pull request URL** in the box at the top and press Enter. Paths can be absolute, relative to the folder Javelin was started in, or start with `~`. A path to a file opens its repository.
 - **Complete a path.** Matching folders are listed as you type, with a `git` tag on repositories. **Tab** completes the highlighted folder, **↑/↓** choose, **Enter** opens and **Esc** closes the list. Type a leading dot to list hidden folders.
-- **Open \<folder\>**, at the top of **Projects**, opens the folder you ran `px0` in. It is hidden when that is your home folder.
+- **Open \<folder\>**, at the top of **Projects**, opens the folder you ran `javelin` in. It is hidden when that is your home folder.
 
 ## Project list
 
@@ -43,7 +43,7 @@ Each open project is a tab with up to three views:
 - A view loads the first time you show it.
 - Pull requests have only the **Code** view.
 
-Javelin looks for Twig in this order: the `PX0_TWIG` environment variable, your `PATH`, a `twig` folder beside the px0 folder, inside `Javelin.app`, then `Twig.app` in Applications. Without Twig, the **Git** view says so and the rest works.
+Javelin looks for Twig in this order: the `JAVELIN_TWIG` environment variable, your `PATH`, a `twig` folder beside the javelin folder, inside `Javelin.app`, then `Twig.app` in Applications. Without Twig, the **Git** view says so and the rest works.
 
 ## Run apps
 
@@ -51,7 +51,7 @@ Maven and Gradle projects have a **Start** button. It runs `spring-boot:run` or 
 
 - The project needs its own Maven or Gradle wrapper, or the tool on your `PATH`.
 - Javelin picks the JDK. Gradle gets the newest installed one its version supports. Maven gets the oldest one that is new enough for the project.
-- Apps inherit Javelin's environment. For example, `SPRING_PROFILES_ACTIVE=dev px0` applies to all of them.
+- Apps inherit Javelin's environment. For example, `SPRING_PROFILES_ACTIVE=dev javelin` applies to all of them.
 - If a project contains several applications, add the folder of the one you want to run.
 - If an app fails to start, its row gives the reason and **Log** has the rest.
 - Quitting Javelin stops every app it started.
@@ -87,9 +87,11 @@ The first time you open a pull request of a repository, Javelin looks for the cl
 2. Your listed folders, and the folder Javelin was started in.
 3. A quick scan of the usual code folders in your home directory (`~/workspace`, `~/code`, `~/src`, `~/projects`, `~/dev`, `~/repos`, `~/go/src/github.com` and others) and the folders around your listed ones. It takes at most 1.5 seconds. On a Mac, it enters Desktop, Documents and Downloads only if a listed project is there.
 
-A clone matches when any of its remotes points at the repository. Javelin remembers it for later pull requests, including ones opened with `px0 <pr-url>`.
+A clone matches when any of its remotes points at the repository. Javelin remembers it for later pull requests, including ones opened with `javelin <pr-url>`.
 
-If there is no clone, the page asks. Give the path of yours and press **Use this clone**, or pick it with **Choose…**. Or press **Let Javelin clone it**, which makes one partial clone in `~/.px0/repos/<owner>/<repo>` and reuses it.
+If there is no clone, the page asks. Give the path of yours and press **Use this clone**, or pick it with **Choose…**. Or press **Let Javelin clone it**, which makes one partial clone in `~/.javelin/repos/<owner>/<repo>` and reuses it.
+
+While a pull request opens, its tab shows what is being downloaded and how far it is. A large repository can take several minutes the first time. You can use other tabs meanwhile. **Cancel**, or closing the tab, stops it.
 
 If a pull request cannot be opened, the page explains why and leaves it off the list.
 
@@ -112,22 +114,22 @@ The bottom bar shows the version, how many workspaces are running, and their com
 
 ## Memory
 
-Each workspace is its own px0 process, with its own index and language servers. A workspace nobody has open is stopped after 30 minutes and restarts when you open it again. Quitting the workbench stops them all and removes their pull request checkouts.
+Each workspace is its own javelin process, with its own index and language servers. A workspace nobody has open is stopped after 30 minutes and restarts when you open it again. Quitting the workbench stops them all and removes their pull request checkouts.
 
-If a workbench is already running, a second `px0` opens that one instead.
+If a workbench is already running, a second `javelin` opens that one instead.
 
 ## Security
 
-On the default address, `127.0.0.1`, only this computer can reach the workbench. With `-host 0.0.0.0`, anyone who can reach the address can list the computer's folders and open any that px0 can read, for reading and editing. Javelin prints a warning when you do this. Use it only on networks you trust.
+On the default address, `127.0.0.1`, only this computer can reach the workbench. With `-host 0.0.0.0`, anyone who can reach the address can list the computer's folders and open any that javelin can read, for reading and editing. Javelin prints a warning when you do this. Use it only on networks you trust.
 
 Apps and services can be controlled, and their logs read, only from the computer Javelin runs on.
 
 ## Where things are kept
 
-The project list and remembered clones are in `workbench.json`, in `$XDG_STATE_HOME/px0/` if that variable is set and `~/.px0/` otherwise. Clones Javelin makes are in `repos/` beside it. Inside your repositories, Javelin adds only the temporary worktree entries and `refs/px0/*` refs that pull requests need.
+The project list and remembered clones are in `workbench.json`, in `$XDG_STATE_HOME/javelin/` if that variable is set and `~/.javelin/` otherwise. Clones Javelin makes are in `repos/` beside it. Inside your repositories, Javelin adds only the temporary worktree entries and `refs/javelin/*` refs that pull requests need.
 
 ## Flags
 
-`-no-lsp`, `-no-git`, `-no-agent`, `-no-telemetry` and `-agent` apply to every workspace the workbench opens. `-host`, `-port`, `-base-path` and `-no-open` apply to the workbench itself. To open a folder without the workbench, run `px0 <folder>`.
+`-no-lsp`, `-no-git`, `-no-agent`, `-no-telemetry` and `-agent` apply to every workspace the workbench opens. `-host`, `-port`, `-base-path` and `-no-open` apply to the workbench itself. To open a folder without the workbench, run `javelin <folder>`.
 
 For how it works inside, see [Workbench Internals](../internals/workbench.md).

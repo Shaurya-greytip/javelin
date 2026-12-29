@@ -12,10 +12,10 @@ Javelin has no published releases yet. This guide covers building it for yoursel
 ```bash
 make test
 make build
-./px0 -version
+./javelin -version
 ```
 
-`make build` also replaces any `px0` already on your `PATH` with the new one.
+`make build` also replaces any `javelin` already on your `PATH` with the new one.
 
 ## Mac app
 
@@ -36,7 +36,7 @@ The app is signed for local use only and is not notarized, so macOS blocks a cop
 make dist
 ```
 
-This builds `px0` for Linux, macOS, Windows and the BSDs into `dist/`.
+This builds `javelin` for Linux, macOS, Windows and the BSDs into `dist/`.
 
 ## Publish a release
 
@@ -56,11 +56,9 @@ This builds `px0` for Linux, macOS, Windows and the BSDs into `dist/`.
 
    If GitHub Actions is enabled on the fork, the tag starts [the release workflow](.github/workflows/release.yml). It attaches the command-line builds and `checksums.txt` to a GitHub release. It does not build the Mac app.
 
-The message at the end of `make publish` still shows px0's own push command, which targets `origin master`. Use the one above.
-
 ## Updates
 
-`px0 --update` and `install.sh` download from `px0-ai/px0`, so both replace Javelin with the official px0. That is why updating on startup is off here (`-no-update` defaults to `true`). After Javelin has releases of its own, set `PX0_REPO=Shauryapst/javelin` to make the updater use them, or change `defaultRepo` in [`internal/update/update.go`](internal/update/update.go).
+`javelin --update` and `install.sh` download from this repository's releases, so they fail until there is one. Updating on startup is off (`-no-update` defaults to `true`). To turn it on after the first release, change that default in [`main.go`](main.go).
 
 ## Bring in changes from px0
 

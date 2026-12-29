@@ -59,7 +59,7 @@ Vim mode can be enabled in Settings:
 2. Locate **Editor: Vim Mode** (`editor.vimMode`).
 3. Click the `[true]` pill button to activate it immediately.
 
-Alternatively, set `"editor.vimMode": true` in `~/.px0/settings.json`.
+Alternatively, set `"editor.vimMode": true` in `~/.javelin/settings.json`.
 
 ---
 

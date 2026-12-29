@@ -30,7 +30,7 @@ sequenceDiagram
     autonumber
     participant U as User
     participant UI as Browser (agent.js)
-    participant S as px0 server (agent.go)
+    participant S as javelin server (agent.go)
     participant H as Harness (claude, gemini, ...)
     participant G as git CLI
 
@@ -91,8 +91,8 @@ The chosen harness and its model are directly selectable in the compose box's me
 The choice is written to:
 
 ```
-$XDG_CONFIG_HOME/px0/settings.json     # when XDG_CONFIG_HOME is set
-~/.px0/settings.json                   # otherwise
+$XDG_CONFIG_HOME/javelin/settings.json     # when XDG_CONFIG_HOME is set
+~/.javelin/settings.json                   # otherwise
 ```
 
 ```json
@@ -125,7 +125,7 @@ A model flag is added only when a model was chosen.
 A full command template is accepted anywhere a harness name is, and must contain `{prompt}`:
 
 ```bash
-px0 -agent "claude -p --permission-mode acceptEdits {prompt}"
+javelin -agent "claude -p --permission-mode acceptEdits {prompt}"
 ```
 
 The template is split on whitespace, and `{prompt}` is substituted inside each token, so both `{prompt}` and `--prompt={prompt}` work. Presets are a convenience, not a coupling: because a template is always available, a harness that changes its flags is a one-line fix by the user rather than a Javelin release.

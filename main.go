@@ -37,6 +37,7 @@ var version = strings.TrimSpace(rawVersion)
 var posthogKey string
 
 func main() {
+	carryOverPx0() // before anything reads or creates the new folder
 	var (
 		port         = flag.Int("port", 7777, "port to listen on (0 picks a free one)")
 		host         = flag.String("host", "127.0.0.1", "address to bind")
@@ -45,8 +46,8 @@ func main() {
 		noGit        = flag.Bool("no-git", false, "disable git awareness")
 		showVer      = flag.Bool("version", false, "print version and exit")
 		showVerShort = flag.Bool("v", false, "print version and exit (shorthand)")
-		doUpdate     = flag.Bool("update", false, "check for and install latest version of px0")
-		noUpdate     = flag.Bool("no-update", true, "do not auto-update px0 on startup (on in this fork: official releases lack its changes)")
+		doUpdate     = flag.Bool("update", false, "check for and install latest version of Javelin")
+		noUpdate     = flag.Bool("no-update", true, "do not auto-update Javelin on startup (on by default)")
 		desktop      = flag.Bool("desktop", false, "serve the Mac app's window (used by Javelin.app)")
 		noColor      = flag.Bool("no-color", false, "disable colour output")
 		quiet        = flag.Bool("quiet", false, "suppress narration")
@@ -57,10 +58,10 @@ func main() {
 		_            = flag.Bool("y", false, "answer yes to prompts (deprecated; PRs are always opened without prompt)")
 		_            = flag.Bool("yes", false, "answer yes to prompts (alias for -y)")
 		basePathFlag = flag.String("base-path", "", "base URL path prefix to serve endpoints and assets from (e.g. /rev-123/)")
-		wbChild      = flag.Bool("workbench-child", false, "internal: run as a workspace of the px0 workbench")
+		wbChild      = flag.Bool("workbench-child", false, "internal: run as a workspace of the Javelin workbench")
 	)
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "px0 %s - a code navigator\n\nusage:\n  px0 [flags]                      open the workbench\n  px0 [flags] <file or directory>\n  px0 [flags] <pr-url>\n\nflags:\n", version)
+		fmt.Fprintf(os.Stderr, "javelin %s - a code navigator\n\nusage:\n  javelin [flags]                      open the workbench\n  javelin [flags] <file or directory>\n  javelin [flags] <pr-url>\n\nflags:\n", version)
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -80,7 +81,7 @@ func main() {
 	}
 
 	if *showVer || *showVerShort || (flag.NArg() == 1 && flag.Arg(0) == "version") {
-		fmt.Printf("px0 %s (%s/%s)\n", version, runtime.GOOS, runtime.GOARCH)
+		fmt.Printf("javelin %s (%s/%s)\n", version, runtime.GOOS, runtime.GOARCH)
 		return
 	}
 
@@ -97,12 +98,15 @@ func main() {
 		surviveClosedOutput()
 	}
 	stop := make(chan os.Signal, 1)
+	starting, cancelStart := context.WithCancel(context.Background())
+	defer cancelStart()
 	if *wbChild {
 		// The workbench holds our stdin open; it closes when the workbench
 		// stops this workspace or exits for any reason. Watched from the start,
 		// since starting can take long (a clone, a macOS permission question).
 		go func() {
 			io.Copy(io.Discard, os.Stdin)
+			cancelStart()
 			stop <- syscall.SIGTERM
 			time.Sleep(2 * wbStopGrace)
 			os.Exit(130)
@@ -140,7 +144,7 @@ func main() {
 	if flag.NArg() > 0 {
 		arg0 := flag.Arg(0)
 		if arg0 == "pr" {
-			fatal(fmt.Errorf("'px0 pr' is no longer supported; open pull requests directly with: px0 <url>"))
+			fatal(fmt.Errorf("'javelin pr' is no longer supported; open pull requests directly with: javelin <url>"))
 		}
 		if provider, pt, ok := DetectPRURL(arg0); ok {
 			prProvider, prTarget, isPR = provider, pt, true
@@ -149,7 +153,7 @@ func main() {
 		}
 	}
 	if isPR && gitDisabled {
-		fatal(fmt.Errorf("px0: git is required for PR review; remove -no-git"))
+		fatal(fmt.Errorf("javelin: git is required for PR review; remove -no-git"))
 	}
 
 	var pr *prSession
@@ -158,7 +162,6 @@ func main() {
 	var targetDur time.Duration
 	if isPR {
 		sp := ui.NewSpinner(fmt.Sprintf("Preparing PR #%d (%s/%s)...", prTarget.Number, prTarget.Owner, prTarget.Repo), os.Stdout)
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		// Outside a clone of the PR's repository, use one the workbench knows,
 		// so the checkout is a worktree rather than a fresh clone.
 		cloneDir := "."
@@ -168,13 +171,16 @@ func main() {
 				cloneDir = known
 			}
 		}
-		p, err := checkoutPR(ctx, prProvider, prTarget, cloneDir, func(msg string) {
+		p, err := checkoutPR(starting, prProvider, prTarget, cloneDir, func(msg string) {
+			if *wbChild {
+				fmt.Println(wbProgressPrefix + msg)
+				return
+			}
 			sp.Update(msg)
 		})
-		cancel()
 		if err != nil {
 			sp.Fail(fmt.Sprintf("Failed to prepare PR #%d: %v", prTarget.Number, err))
-			fatal(fmt.Errorf("px0: %w", err))
+			fatal(fmt.Errorf("javelin: %w", err))
 		}
 		if p.meta.Merged {
 			sp.Success(fmt.Sprintf("PR #%d checked out [merged] (%s)", prTarget.Number, p.meta.Title))
@@ -245,7 +251,7 @@ func main() {
 	}
 
 	url := viewerURL(addr, initialFile, initialLine, configuredBasePath)
-	ui.Heading("px0 "+version, nil, os.Stdout)
+	ui.Heading("Javelin "+version, nil, os.Stdout)
 	if pr != nil {
 		prTitle := fmt.Sprintf("#%d %s", pr.meta.Number, pr.meta.Title)
 		if pr.meta.Merged {
@@ -347,7 +353,7 @@ func main() {
 		<-stop
 		interrupted = true
 		fmt.Print("\r")
-		ui.Status("info", "px0 stopped", "", 0, os.Stderr)
+		ui.Status("info", "Javelin stopped", "", 0, os.Stderr)
 		go func() {
 			<-stop // Second interrupt forces immediate exit
 			os.Exit(130)
@@ -420,7 +426,7 @@ func runWorkbench(host string, port int, basePathFlag string, open, doAutoUpdate
 	writeWorkbenchLock(viewerURL(net.JoinHostPort("127.0.0.1", boundPort), "", 0, basePath))
 	defer removeWorkbenchLock()
 
-	ui.Heading("px0 "+version, nil, os.Stdout)
+	ui.Heading("Javelin "+version, nil, os.Stdout)
 	ui.KV("workbench", ui.Accent(u, os.Stdout), 11, os.Stdout)
 	if host == "0.0.0.0" {
 		for _, networkURL := range networkURLs(addr, "", 0) {
@@ -449,7 +455,7 @@ func runWorkbench(host string, port int, basePathFlag string, open, doAutoUpdate
 		<-stop
 		interrupted = true
 		fmt.Print("\r")
-		ui.Status("info", "px0 stopped", "", 0, os.Stderr)
+		ui.Status("info", "Javelin stopped", "", 0, os.Stderr)
 		go func() {
 			<-stop
 			os.Exit(130)
@@ -722,6 +728,6 @@ func isWSL() bool {
 }
 
 func fatal(err error) {
-	fmt.Fprintln(os.Stderr, "px0:", err)
+	fmt.Fprintln(os.Stderr, "javelin:", err)
 	os.Exit(1)
 }

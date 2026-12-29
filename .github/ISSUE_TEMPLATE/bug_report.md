@@ -14,7 +14,7 @@ assignees: ""
 
 ### Reproduction
 
-1. Run `px0 ...`
+1. Run `javelin ...`
 1. Go to `...`
 1. Notice that `...`
 
@@ -23,7 +23,7 @@ Actual: <!-- What happened instead -->
 
 ### Environment
 
-Javelin version: <!-- run `px0 -version` -->
+Javelin version: <!-- run `javelin -version` -->
 OS: <!-- e.g. Ubuntu 24.04 / macOS Sonoma / Windows 11 -->
 Mac app or browser: <!-- e.g. Mac app / Chrome 128 -->
 Java build tool: <!-- Maven or Gradle and its version, if it matters -->

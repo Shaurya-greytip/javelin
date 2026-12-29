@@ -71,7 +71,7 @@ Allowing arbitrary filesystem reads would introduce path traversal vulnerabiliti
 sequenceDiagram
     autonumber
     participant UI as Browser Client
-    participant Server as px0 /api/lsp/def
+    participant Server as javelin /api/lsp/def
     participant LSP as Language Server (gopls)
     participant FS as Host Filesystem
 
@@ -158,8 +158,8 @@ flowchart TD
 
 Markers cost up to two requests per declaration, so a file is limited to 400 declarations and four run at once. The page (`web/src/markers.js`) refreshes them at most every five seconds.
 
-Library classes have `jdt://` addresses rather than files. `localPath` writes them to `~/.px0/java/library/` so the viewer can open them like any other external file.
+Library classes have `jdt://` addresses rather than files. `localPath` writes them to `~/.javelin/java/library/` so the viewer can open them like any other external file.
 
 ### Files
 
-Everything is in `~/.px0/java/`: `workspaces/` (jdtls indexes, one per project and mode), `projects/` (source-only projects and remembered failures), `library/` and an optional `lombok.jar`. `java.import.generatesMetadataFilesAtProjectRoot=false` keeps Eclipse files out of the repository.
+Everything is in `~/.javelin/java/`: `workspaces/` (jdtls indexes, one per project and mode), `projects/` (source-only projects and remembered failures), `library/` and an optional `lombok.jar`. `java.import.generatesMetadataFilesAtProjectRoot=false` keeps Eclipse files out of the repository.

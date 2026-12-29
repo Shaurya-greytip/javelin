@@ -25,9 +25,9 @@ Javelin simplifies remote code inspection into a single shell command. Because t
   - **DNS Rebinding Defense**: Inspects incoming HTTP `Host` headers to prevent cross-site scripting attacks via malicious DNS records.
   - **Agent Security Restrictions**: Agent editing commands are permitted only over direct IP addresses or `localhost`. Access over external hostnames or tunnel proxies automatically disables agent modifications to protect remote machines.
 - **Direct Terminal Ergonomics**: Launch Javelin targeting specific files or line numbers directly from the command line:
-  - `px0` (opens the [workbench](workbench.md); `px0 .` opens the current directory)
-  - `px0 ~/projects/kernel` (opens specified repository)
-  - `px0 main.go:42` (opens directly to line 42)
+  - `javelin` (opens the [workbench](workbench.md); `javelin .` opens the current directory)
+  - `javelin ~/projects/kernel` (opens specified repository)
+  - `javelin main.go:42` (opens directly to line 42)
 
 ---
 
@@ -36,26 +36,26 @@ Javelin simplifies remote code inspection into a single shell command. Because t
 ### 1. Cloud Devbox via Tailscale or WireGuard
 Run Javelin on your cloud instance bound to all interfaces:
 ```bash
-px0 -host 0.0.0.0 -port 7777 ~/work/repo
+javelin -host 0.0.0.0 -port 7777 ~/work/repo
 ```
 Open your local browser to `http://100.x.y.z:7777` (your machine's private Tailscale IP). You get full code reading, fuzzy search, and diff inspection with zero SSH lag.
 
 ### 2. Ephemeral Docker Container Inspection
 Inspect code inside a running container or test environment:
 ```bash
-make web && docker build -t px0 .
-docker run -p 7777:7777 -v $(pwd):/workspace px0
+make web && docker build -t javelin .
+docker run -p 7777:7777 -v $(pwd):/workspace javelin
 ```
 
 ### 3. CI/CD Runner Debugging
 When a build or test suite fails on a remote CI runner, download Javelin, run it in the background, and inspect generated artifacts, failure logs, and git status directly in your browser.
 
 ### 4. Reverse Proxy & Subpath Hosting (`-base-path`)
-When hosting Javelin behind a reverse proxy (Nginx, Traefik, Caddy), an API gateway, or a multi-tenant cloud platform (such as PR review pods at `https://tenant.px0.ai/rev-123/` or internal portals at `https://corp.internal/tools/px0/`), Javelin is served from a URL subpath rather than the root domain (`/`).
+When hosting Javelin behind a reverse proxy (Nginx, Traefik, Caddy), an API gateway, or a multi-tenant cloud platform (such as PR review pods at `https://tenant.px0.ai/rev-123/` or internal portals at `https://corp.internal/tools/javelin/`), Javelin is served from a URL subpath rather than the root domain (`/`).
 
 Run Javelin with `-base-path`:
 ```bash
-px0 -base-path /rev-123/ -host 0.0.0.0 -port 7777 ~/workspace
+javelin -base-path /rev-123/ -host 0.0.0.0 -port 7777 ~/workspace
 ```
 
 **When to use `-base-path`:**
@@ -87,11 +87,11 @@ px0 -base-path /rev-123/ -host 0.0.0.0 -port 7777 ~/workspace
 | `-no-color` | `false` | Disable coloured output |
 | `-no-telemetry` | `false` | Disable usage telemetry. A build without a PostHog key, which is the default, sends none. |
 | `-no-update` | `true` | Do not update on startup. Leave this on: see the note below. |
-| `-update` | `false` | Install the latest **official px0** release. Do not use it: see the note below. |
+| `-update` | `false` | Install the latest release. There is none yet: see the note below. |
 | `-version`, `-v` | `false` | Print the version and exit |
 
 > [!WARNING]
-> The updater downloads px0's own releases, which have none of Javelin's changes. To update Javelin, run `git pull` and build again.
+> Javelin has no published releases yet, so `-update` finds nothing. To update Javelin, run `git pull` and build again.
 
 `-desktop` and `-workbench-child` are for internal use by the Mac app and the workbench.
 

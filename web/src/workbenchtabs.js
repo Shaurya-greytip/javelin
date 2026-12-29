@@ -216,7 +216,7 @@ export function initWorkbenchTabs(h) {
   }
   Object.assign(window, {
     // Closes the project on show; false when there is none.
-    px0CloseTab: () => { if (!active) return false; closeTab(active); return true; },
+    px0CloseTab: (id = active) => { if (!id) return false; closeTab(id); return true; },
     // Shows a workspace opened from inside another one, e.g. a pull request.
     px0OpenTab: async id => { await h.refresh(); openTab(id, 'code'); },
     // What quitting would lose, or ''.

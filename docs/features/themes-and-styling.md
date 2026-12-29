@@ -61,7 +61,7 @@ Javelin ships with 14 curated themes ready for immediate use:
 2. Navigate to **Workbench: Color Theme** (`workbench.colorTheme`).
 3. Select your preferred theme from the dropdown or click one of the interactive theme pill buttons.
 
-Your choice is saved in `~/.px0/settings.json` and remembered across all future sessions.
+Your choice is saved in `~/.javelin/settings.json` and remembered across all future sessions.
 
 ---
 

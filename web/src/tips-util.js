@@ -51,7 +51,7 @@ export const DEFAULT_TIPS = [
     title: "Zero-Latency Pull Request Review",
     category: "Git",
     tag: "PR Review",
-    content: "Run `px0 <pr-url>` from your terminal to review GitHub, GitLab, Gitea/Forgejo, or Bitbucket PRs directly with instant diffs and comments."
+    content: "Run `javelin <pr-url>` from your terminal to review GitHub, GitLab, Gitea/Forgejo, or Bitbucket PRs directly with instant diffs and comments."
   },
   {
     id: "split-unified-diff",
@@ -236,7 +236,7 @@ export const DEFAULT_TIPS = [
     title: "Custom CSS Themes",
     category: "Interface",
     tag: "Theme",
-    content: "Create custom color themes by placing CSS files in `~/.px0/themes/`. Javelin concatenates and serves them alongside built-in themes automatically."
+    content: "Create custom color themes by placing CSS files in `~/.javelin/themes/`. Javelin concatenates and serves them alongside built-in themes automatically."
   },
   {
     id: "word-wrap",
@@ -258,7 +258,7 @@ export const DEFAULT_TIPS = [
     title: "Zero-Setup Remote & Cloud Workspaces",
     category: "Terminal",
     tag: "Remote",
-    content: "Run `px0 -host 0.0.0.0` on your remote VM, container, or server to review code locally over Tailscale, SSH port forward, or private LAN without remote agent daemons."
+    content: "Run `javelin -host 0.0.0.0` on your remote VM, container, or server to review code locally over Tailscale, SSH port forward, or private LAN without remote agent daemons."
   },
   {
     id: "virtual-rendering",

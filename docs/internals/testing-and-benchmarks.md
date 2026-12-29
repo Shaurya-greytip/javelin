@@ -1,12 +1,12 @@
 # Testing, Micro-Benchmarks & Subsystem Coverage
 
-This document outlines the testing architecture, benchmark methodology, coverage standards, and automated verification tools in `px0`.
+This document outlines the testing architecture, benchmark methodology, coverage standards, and automated verification tools in `javelin`.
 
 ---
 
 ## 1. Core Testing Philosophy
 
-`px0` is engineered to deliver sub-millisecond responsiveness with a minimal memory footprint (~20–30 MB RSS). To protect both correctness and performance across every commit:
+`javelin` is engineered to deliver sub-millisecond responsiveness with a minimal memory footprint (~20–30 MB RSS). To protect both correctness and performance across every commit:
 
 1. **100% Subsystem & Package Coverage**: Every Go package in the repository (the root package and all `internal/*` packages) maintains an active, automated unit test suite and micro-benchmark suite. No package is allowed to remain without tests or benchmarks.
 2. **Zero Runtime Dependencies**: All tests run out of the box using pure Go (`go test`). No external services, databases, or containerized daemons are needed.
@@ -17,13 +17,13 @@ This document outlines the testing architecture, benchmark methodology, coverage
 
 ## 2. Package & Subsystem Coverage Breakdown
 
-All 11 packages in `px0` achieve **100% Package Test and Benchmark Coverage**:
+All 11 packages in `javelin` achieve **100% Package Test and Benchmark Coverage**:
 
 Coverage below is from `go test -short -cover ./...` on macOS, December 2026. Overall it is 53% of statements.
 
 | Package | Statement Coverage | Test Files | Primary Focus & Capabilities Tested |
 | :--- | :--- | :--- | :--- |
-| **`px0` (root core)** | **49.6%** (short) | 9 test files | Java support, app runner, services, HTTP server routing, Git porcelain/diff parsing, LSP client, multi-repo workbench, forge providers (GitHub, GitLab, Gitea, Bitbucket), chat threads, AI agent harnesses. |
+| **`javelin` (root core)** | **49.6%** (short) | 9 test files | Java support, app runner, services, HTTP server routing, Git porcelain/diff parsing, LSP client, multi-repo workbench, forge providers (GitHub, GitLab, Gitea, Bitbucket), chat threads, AI agent harnesses. |
 | **`internal/fuzzy`** | **100.0%** | `fuzzy_test.go` | Two-pass bounded fuzzy path finder, score calculation, min-heap top-K pruning (`worseResult`, `siftDownResult`), boundary detection. |
 | **`internal/symbols`**| **100.0%** | `symbols_test.go`| Multi-language outline parser (Go, Python, JS/TS, Rust, C/C++, Java, Ruby, Shell, PHP, Lua, Zig, Elixir, Markdown), symbol regex trees, indent calculation. |
 | **`internal/table`**  | **100.0%** | `table_test.go`  | CSV/TSV table rendering, ragged rows, quoted cell line wrapping, delimiter sniffing (`SniffDelim`). |
@@ -37,7 +37,7 @@ Coverage below is from `go test -short -cover ./...` on macOS, December 2026. Ov
 
 > [!NOTE]
 > In Go, 100.0% line/statement coverage on a full application is blocked by unexecutable dead branches (e.g. fatal `os.Exit(1)` handlers in CLI `main()`, OS signal loops in server shutdown, unreachable filesystem syscall error handlers, and alternate platform files like `metrics_unix.go` vs `metrics_windows.go`).
-> `px0` enforces **100% Package and Feature Coverage** across all packages with high statement coverage on testable subsystems.
+> `javelin` enforces **100% Package and Feature Coverage** across all packages with high statement coverage on testable subsystems.
 
 ---
 
@@ -112,7 +112,7 @@ When `--json <file>` (or `--json -`) is supplied, the runner produces structured
     "benchmarks_ran": 80
   },
   "packages": {
-    "px0": {
+    "javelin": {
       "coverage_pct": 54.2,
       "tests": 283,
       "test_status": "PASS",

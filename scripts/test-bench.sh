@@ -3,7 +3,7 @@
 # scripts/test-bench.sh - Unified Test, Benchmark & Coverage Verification Runner
 #
 # Programmatically runs Go unit/integration tests and micro-benchmarks across all
-# packages in px0, verifies 100% package test and benchmark coverage, calculates
+# packages in Javelin, verifies 100% package test and benchmark coverage, calculates
 # statement coverage, and produces human-readable and machine-readable reports.
 # ==============================================================================
 set -euo pipefail
@@ -85,7 +85,7 @@ if [ ! -f "web/app.js" ] || [ ! -s "web/app.js" ]; then
   node scripts/build-web.js >/dev/null 2>&1 || true
 fi
 
-TEMP_DIR="$(mktemp -d -t px0-test-bench-XXXXXX)"
+TEMP_DIR="$(mktemp -d -t javelin-test-bench-XXXXXX)"
 trap 'rm -rf "$TEMP_DIR"' EXIT
 
 PACKAGES=($(go list ./...))
@@ -109,7 +109,7 @@ declare -A PKG_BENCH_STATUS
 declare -A PKG_BENCH_COUNT
 declare -A PKG_TEST_COUNT
 
-echo -e "${C_BOLD}px0 Test, Benchmark & Coverage Runner${C_RESET}"
+echo -e "${C_BOLD}Javelin Test, Benchmark & Coverage Runner${C_RESET}"
 echo -e "${C_DIM}Found ${TOTAL_PKGS} packages in repository.${C_RESET}\n"
 
 # ------------------------------------------------------------------------------
@@ -268,7 +268,7 @@ if [ "$MODE" = "all" ] || [ "$MODE" = "test" ]; then
   echo "  ------------------------------------------------------------------"
   for pkg in "${PACKAGES[@]}"; do
     pkg_name="${pkg#px0/}"
-    [ "$pkg_name" = "px0" ] && pkg_name="px0 (root core)"
+    [ "$pkg_name" = "px0" ] && pkg_name="javelin (root core)"
     cov_str="${PKG_COV[$pkg]:-0.0}%"
     status="${PKG_TEST_STATUS[$pkg]:-UNKNOWN}"
     t_num="${PKG_TEST_COUNT[$pkg]:-0}"
@@ -304,7 +304,7 @@ if [ "$MODE" = "all" ] || [ "$MODE" = "bench" ]; then
   echo "  ------------------------------------------------------------------"
   for pkg in "${PACKAGES[@]}"; do
     pkg_name="${pkg#px0/}"
-    [ "$pkg_name" = "px0" ] && pkg_name="px0 (root core)"
+    [ "$pkg_name" = "px0" ] && pkg_name="javelin (root core)"
     b_num="${PKG_BENCH_COUNT[$pkg]:-0}"
     b_status="${PKG_BENCH_STATUS[$pkg]:-NO_BENCH}"
 

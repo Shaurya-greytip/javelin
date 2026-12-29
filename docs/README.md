@@ -18,7 +18,7 @@ Detailed walkthroughs of all Javelin features, capabilities, developer workflows
 - **[Symbol Outline & Navigation](features/symbol-outline.md)**: In-file structural symbol trees with LSP and regex fallbacks (`Cmd/Ctrl+Shift+O`).
 - **[In-File Find & Caret Navigation](features/in-file-search.md)**: Active document search (`Cmd/Ctrl+F`), line jumps (`Cmd/Ctrl+G`), and caret motion.
 - **[Getting Started with Pull Request Review](features/pr-review-getting-started.md)**: Open, connect, review, resolve and merge your first PR on GitHub, GitLab, Gitea/Forgejo or Bitbucket.
-- **[Pull Request Review](features/github-pr-review.md)**: Full-tree PR checkout, merge-base diffs, review verdicts, AI conflict resolution and merging, across four forges (`px0 <pr-url>`).
+- **[Pull Request Review](features/github-pr-review.md)**: Full-tree PR checkout, merge-base diffs, review verdicts, AI conflict resolution and merging, across four forges (`javelin <pr-url>`).
 - **[Git Awareness & Visual Diff Viewer](features/git-integration.md)**: Status badges, dirty ancestor trees, gutter markers, side-by-side / unified diffs with intra-line character highlights (`Cmd/Ctrl+D`), and sidebar git panel with AI commit messages and AI rebase/merge.
 - **[Direct File Editing & Creation](features/file-editing.md)**: In-browser edit and save (`Cmd/Ctrl+E`, `Cmd/Ctrl+S`), new files and folders.
 - **[Editing with Coding Agents](features/agent-editing.md)**: Delegating code changes to Claude, Grok Build, Gemini, Codex and OpenCode.

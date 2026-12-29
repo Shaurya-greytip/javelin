@@ -163,7 +163,7 @@ func TestIgnoreSetBasics(t *testing.T) {
 	}
 
 	// Test ReadGitignore nonexistent
-	if res := ReadGitignore("/nonexistent-path-px0", ""); res != nil {
+	if res := ReadGitignore("/nonexistent-path-javelin", ""); res != nil {
 		t.Errorf("expected nil for nonexistent gitignore, got %v", res)
 	}
 

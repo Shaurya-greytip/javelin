@@ -779,7 +779,7 @@ func (c *lspClient) initialize(ctx context.Context) error {
 		"processId": os.Getpid(),
 		"rootUri":   pathToURI(c.workspaceRoot()),
 		"clientInfo": map[string]string{
-			"name": "px0", "version": version,
+			"name": "javelin", "version": version,
 		},
 		"workspaceFolders": []any{
 			map[string]string{"uri": pathToURI(c.workspaceRoot()), "name": filepath.Base(c.root)},

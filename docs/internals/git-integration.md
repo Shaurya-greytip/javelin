@@ -223,7 +223,7 @@ sequenceDiagram
     autonumber
     actor Dev as Developer (Terminal / CLI)
     participant FS as Local Filesystem (.git/index)
-    participant GW as px0 GitWatcher (Go Backend)
+    participant GW as javelin GitWatcher (Go Backend)
     participant SSE as SSE Stream (/api/git/stream)
     participant JS as Browser Frontend (gitstream.js)
     participant UI as DOM (Tree, Tabs, Diff Overlay)
@@ -265,7 +265,7 @@ When developers use Javelin to inspect AI agent changes or review git branches, 
 
 ## 8. Diffing Against an Arbitrary Base
 
-`gitDiff`/`gitHunks` above are thin `base="HEAD"` wrappers around `gitDiffAgainst`/`gitHunksAgainst`, which take an arbitrary base ref rather than assuming the working tree's `HEAD`. The one other caller is PR review (`px0 <url>`), which diffs a checked-out PR against its merge-base with the target branch instead. See [Pull Request Review](github-pr-review.md).
+`gitDiff`/`gitHunks` above are thin `base="HEAD"` wrappers around `gitDiffAgainst`/`gitHunksAgainst`, which take an arbitrary base ref rather than assuming the working tree's `HEAD`. The one other caller is PR review (`javelin <url>`), which diffs a checked-out PR against its merge-base with the target branch instead. See [Pull Request Review](github-pr-review.md).
 
 ## 9. Stage, Commit, Push, Pull
 

@@ -928,7 +928,7 @@ func javaDir() string {
 	if err != nil {
 		home = os.TempDir()
 	}
-	return filepath.Join(home, ".px0", "java")
+	return filepath.Join(home, ".javelin", "java")
 }
 
 func workspaceKey(root string) string {

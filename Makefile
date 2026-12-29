@@ -19,7 +19,7 @@ endif
 # Clean leading 'v' from version string if present
 CLEAN_VERSION := $(patsubst v%,%,$(TARGET_VERSION))
 
-POSTHOG_KEY ?= $(PX0_POSTHOG_KEY)
+POSTHOG_KEY ?= $(JAVELIN_POSTHOG_KEY)
 LDFLAGS := -s -w
 ifneq ($(strip $(POSTHOG_KEY)),)
   LDFLAGS += -X main.posthogKey=$(strip $(POSTHOG_KEY))
@@ -28,11 +28,11 @@ endif
 all: build
 
 help:
-	@echo "px0 make targets:"
-	@echo "  make build             - build px0 binary and replace local installed binary"
+	@echo "javelin make targets:"
+	@echo "  make build             - build javelin binary and replace local installed binary"
 	@echo "  make app               - build the Mac app, dist/Javelin.app"
 	@echo "  make update            - alias for make build (build and replace installed binary)"
-	@echo "  make install           - install px0 to ~/.local/bin/px0 (or INSTALL_PATH=...)"
+	@echo "  make install           - install javelin to ~/.local/bin/javelin (or INSTALL_PATH=...)"
 	@echo "  make web               - bundle web assets (JS/CSS/themes)"
 	@echo "  make test              - run go test suite"
 	@echo "  make test-short        - run fast unit tests (short mode)"
@@ -53,20 +53,20 @@ web:
 build-web: web
 
 build: web
-	@echo "Building px0 for local system..."
-	go build -trimpath -ldflags="$(LDFLAGS)" -o px0 .
-	@echo "Built ./px0 ($$(du -h px0 | cut -f1))"
-	@./scripts/replace-local.sh ./px0
+	@echo "Building javelin for local system..."
+	go build -trimpath -ldflags="$(LDFLAGS)" -o javelin .
+	@echo "Built ./javelin ($$(du -h javelin | cut -f1))"
+	@./scripts/replace-local.sh ./javelin
 
-# The Mac app: px0 in its own window (mac/).
+# The Mac app: javelin in its own window (mac/).
 app: web
-	go build -trimpath -ldflags="$(LDFLAGS)" -o px0 .
+	go build -trimpath -ldflags="$(LDFLAGS)" -o javelin .
 	./mac/build.sh
 
 update: build
 
 install: build
-	@INSTALL_PATH=$${INSTALL_PATH:-$(HOME)/.local/bin/px0} ./scripts/replace-local.sh ./px0
+	@INSTALL_PATH=$${INSTALL_PATH:-$(HOME)/.local/bin/javelin} ./scripts/replace-local.sh ./javelin
 
 test: web
 	go test -v ./...
@@ -112,9 +112,9 @@ publish:
 	@echo "Tag v$(CLEAN_VERSION) has been created."
 	@echo ""
 	@echo "To publish to GitHub and trigger release workflow, run:"
-	@echo "  git push origin master --tags"
+	@echo "  git push <remote> javelin v$(CLEAN_VERSION)"
 
 clean:
-	rm -f px0 web/app.js web/workbench.js
+	rm -f javelin web/app.js web/workbench.js
 	touch web/app.js web/workbench.js
 	rm -rf dist/

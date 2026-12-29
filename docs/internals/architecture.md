@@ -1,6 +1,6 @@
 # System Architecture & Runtime Lifecycle
 
-This document describes the high-level architecture, startup pipeline, HTTP server, memory scavenging, and security model of `px0`.
+This document describes the high-level architecture, startup pipeline, HTTP server, memory scavenging, and security model of `javelin`.
 
 ## 1. High-Level Design Principles
 
@@ -9,14 +9,14 @@ Javelin is engineered as an ultra-fast, zero-overhead code exploration console. 
 1. Edits Are Mostly Delegated: Javelin navigates, searches, and inspects code. Large or multi-file changes are made by a coding harness Javelin dispatches on request, one per non-overlapping line range so several can run at once (see [Harness Editing & Agent Dispatch](agent-editing.md)). Small direct edits and new files are the one exception: `/api/file/save` and `/api/fs/new` write content typed in the browser (see [File Editing](file-editing.md)).
 1. Single Static Binary Footprint: All frontend assets (HTML, CSS, JavaScript, icons, themes) are embedded directly into the Go binary at compile time via `go:embed`. Javelin requires no Node.js, Python, or Ruby runtime, no external database, and no CGO dependencies.
 1. Sub-Millisecond Responsiveness: The HTTP listener binds, serves the web UI, and opens the default browser in under 1 millisecond. Heavy operations (full directory indexing, git status checks, language server binary discovery) run asynchronously off the critical path.
-1. Stateless in the Workspace: Javelin never writes configuration directories, temporary caches, or metadata files (e.g., `.px0/` or `.cache/`) into a workspace. Indexes and caches live in volatile memory. Outside the workspace it keeps the remembered harness choice and update/telemetry state under `~/.px0/` (or `$XDG_CONFIG_HOME/px0/`), and per-workspace session files (PR review drafts) and the workbench store under `~/.px0/` (or `$XDG_STATE_HOME/px0/`).
+1. Stateless in the Workspace: Javelin never writes configuration directories, temporary caches, or metadata files (e.g., `.javelin/` or `.cache/`) into a workspace. Indexes and caches live in volatile memory. Outside the workspace it keeps the remembered harness choice and update/telemetry state under `~/.javelin/` (or `$XDG_CONFIG_HOME/javelin/`), and per-workspace session files (PR review drafts) and the workbench store under `~/.javelin/` (or `$XDG_STATE_HOME/javelin/`).
 1. Strict Memory Reclamation: Long-lived background processes should not hold idle RAM. When the user finishes a burst of queries, unused pages are proactively returned to the operating system.
 
 The browser's file tabs are managed in `web/src/tabs.js`. Tab context-menu actions and the tab close button share cache cleanup. A bulk close updates the browser view once after removing the selected tabs. Open tabs are not saved: a reload starts with no tabs open.
 
 ## 2. Startup Pipeline (<1 ms Critical Path)
 
-When `px0` is executed in a terminal (e.g., `px0 .` or `px0 main.go:42`), the initialization flow executes as follows. A file target detects its enclosing project repository (or working directory) as the workspace and is passed to the browser with its relative path and optional line number.
+When `javelin` is executed in a terminal (e.g., `javelin .` or `javelin main.go:42`), the initialization flow executes as follows. A file target detects its enclosing project repository (or working directory) as the workspace and is passed to the browser with its relative path and optional line number.
 
 ```mermaid
 sequenceDiagram
@@ -74,7 +74,7 @@ When hosted behind reverse proxies or multi-tenant review platforms, Javelin sup
 
 Javelin is structured into decoupled core files and modular `internal/` packages:
 
-- **Root Package (`px0`)**: Contains the CLI entrypoint ([`main.go`](../../main.go)), HTTP routing and middleware ([`server.go`](../../server.go)), filesystem indexing and tree walk ([`index.go`](../../index.go)), search pipeline ([`search.go`](../../search.go)), Git operations and watcher ([`git.go`](../../git.go)), LSP client and supervisor ([`lsp.go`](../../lsp.go)), Java support ([`java.go`](../../java.go)), the workbench with its app runner, services and Git view (`workbench*.go`), agent harnesses and multi-turn threads ([`agent.go`](../../agent.go)), PR review lifecycle ([`pr.go`](../../pr.go)), forge providers ([`forge.go`](../../forge.go)), and multi-repo workbench ([`workbench.go`](../../workbench.go)).
+- **Root Package (`javelin`)**: Contains the CLI entrypoint ([`main.go`](../../main.go)), HTTP routing and middleware ([`server.go`](../../server.go)), filesystem indexing and tree walk ([`index.go`](../../index.go)), search pipeline ([`search.go`](../../search.go)), Git operations and watcher ([`git.go`](../../git.go)), LSP client and supervisor ([`lsp.go`](../../lsp.go)), Java support ([`java.go`](../../java.go)), the workbench with its app runner, services and Git view (`workbench*.go`), agent harnesses and multi-turn threads ([`agent.go`](../../agent.go)), PR review lifecycle ([`pr.go`](../../pr.go)), forge providers ([`forge.go`](../../forge.go)), and multi-repo workbench ([`workbench.go`](../../workbench.go)).
 - **`internal/fuzzy`**: Two-pass bounded fuzzy path finder and score ranking.
 - **`internal/ignore`**: Gitignore rule parsing and fast path glob matching.
 - **`internal/render`**: Windowed Chroma syntax highlighting, markdown rendering, and diff coloring.
@@ -181,7 +181,7 @@ The workbench ([`workbench.go`](../../workbench.go)) is a separate server with i
 
 | Endpoint | Method | Purpose |
 | :--- | :--- | :--- |
-| `/w/<id>/*` | any | Proxy to the workspace's own px0 process |
+| `/w/<id>/*` | any | Proxy to the workspace's own javelin process |
 | `/api/wb/ping`, `/api/wb/state` | `GET` | Check for a running workbench; the project list with its live states |
 | `/api/wb/browse`, `/api/wb/complete` | `GET` | List folders; complete a typed path |
 | `/api/wb/open`, `/api/wb/stop` | `POST` | Open or close a workspace |
@@ -290,7 +290,7 @@ The `/api/lsp/install` and `/api/lsp/start` endpoints execute shell commands (e.
 - `frame-ancestors 'none';` (guards against clickjacking; the workbench proxy relaxes it to `'self'` so a project tab can show the workspace)
 - `form-action 'none';`
 
-The pinned Mermaid browser runtime is fetched on demand at runtime and cached under the user cache directory (`~/.px0/cache/vendor/` or `$XDG_CACHE_HOME/px0/vendor/`). When a Markdown preview containing a Mermaid fence is rendered, the frontend requests `/static/vendor/mermaid-12.0.0.min.js`, which `server.go` serves same-origin from the local cache (downloading and caching from the pinned CDN release on first use if absent). This keeps the compiled executable lean while satisfying the strict same-origin `'self'` CSP, preventing exfiltration, and preserving full offline capability for subsequent sessions.
+The pinned Mermaid browser runtime is fetched on demand at runtime and cached under the user cache directory (`~/.javelin/cache/vendor/` or `$XDG_CACHE_HOME/javelin/vendor/`). When a Markdown preview containing a Mermaid fence is rendered, the frontend requests `/static/vendor/mermaid-12.0.0.min.js`, which `server.go` serves same-origin from the local cache (downloading and caching from the pinned CDN release on first use if absent). This keeps the compiled executable lean while satisfying the strict same-origin `'self'` CSP, preventing exfiltration, and preserving full offline capability for subsequent sessions.
 
 ### Binary Size Optimization & Packaging Footprint
 
@@ -303,6 +303,6 @@ Javelin employs several complementary strategies to maintain an ultra-lean binar
 
 ### Self-Update Integrity
 
-In this fork the updater is off by default, because the releases it installs are px0's and lack Javelin's changes. `PX0_REPO` names another repository to update from.
+The updater reads releases of `Shauryapst/javelin`, or of the repository in `JAVELIN_REPO`. Updating on startup is off by default, because there are no releases yet.
 
-Before `px0 --update` executes or installs a release binary, it verifies the download against the SHA-256 digest in that release's `checksums.txt` asset. Missing, malformed, or mismatched checksum data aborts the update without replacing the current executable.
+Before `javelin --update` executes or installs a release binary, it verifies the download against the SHA-256 digest in that release's `checksums.txt` asset. Missing, malformed, or mismatched checksum data aborts the update without replacing the current executable.

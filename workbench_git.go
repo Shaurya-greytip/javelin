@@ -41,10 +41,10 @@ type wbTwigs struct {
 	closed bool
 }
 
-// findTwig looks for the Twig binary: $PX0_TWIG, the PATH, a twig checkout
+// findTwig looks for the Twig binary: $JAVELIN_TWIG, the PATH, a twig checkout
 // next to px0's own, one bundled with px0, then Twig's own Mac app.
 func findTwig(exe string) string {
-	if p := os.Getenv("PX0_TWIG"); p != "" {
+	if p := os.Getenv("JAVELIN_TWIG"); p != "" {
 		return p
 	}
 	if p, err := exec.LookPath("twig"); err == nil {
@@ -222,7 +222,7 @@ func (wb *workbench) handleGit(w http.ResponseWriter, r *http.Request) {
 	}
 	bin := findTwig(wb.exe)
 	if bin == "" {
-		fail(w, http.StatusBadRequest, "Twig was not found. Build it next to Javelin, put it on your PATH, or set PX0_TWIG to it.")
+		fail(w, http.StatusBadRequest, "Twig was not found. Build it next to Javelin, put it on your PATH, or set JAVELIN_TWIG to it.")
 		return
 	}
 	tw, err := wb.twigs.open(it, bin, "http://"+r.Host)

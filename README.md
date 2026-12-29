@@ -7,7 +7,7 @@ A small desktop app for working on several Java projects in one window. Java nav
 - **Review:** Git changes and pull requests, next to the code.
 - **Edit with an agent:** select code and hand the change to Claude, Grok Build or Gemini.
 
-Javelin is made by [Shauryapst](https://github.com/Shauryapst). It is built on [px0](https://github.com/px0-ai/px0) by Arpit Bhayani, so the command is still called `px0`.
+Javelin is made by [Shauryapst](https://github.com/Shauryapst). It is built on [px0](https://github.com/px0-ai/px0) by Arpit Bhayani.
 
 ## Install
 
@@ -22,10 +22,11 @@ make app
 
 This creates `dist/Javelin.app`. Move it to Applications if you like.
 
-On Linux or Windows, or to use a browser instead, run `make build` and then `./px0`.
+On Linux or Windows, or to use a browser instead, run `make build` and then `./javelin`.
 
-> [!WARNING]
-> Do not run `px0 --update` or px0's `install.sh`. They replace Javelin with the official px0. To update, run `git pull` and build again.
+To update, run `git pull` and build again.
+
+If you used an earlier version, your settings and projects are copied from `~/.px0` to `~/.javelin` the first time you open Javelin. You can delete `~/.px0` after that.
 
 ## Use
 

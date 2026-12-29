@@ -15,7 +15,7 @@ A forge's web PR view shows you the isolated diff, but not the codebase around i
 
 With Javelin, you pass the pull request URL:
 ```bash
-px0 https://github.com/owner/repo/pull/123
+javelin https://github.com/owner/repo/pull/123
 ```
 
 Javelin prepares a temporary worktree or clone, computes the merge-base diff against the target branch, and opens a lightweight code viewer in your browser.
@@ -27,10 +27,10 @@ Javelin prepares a temporary worktree or clone, computes the merge-base diff aga
 Pass the full URL:
 
 ```bash
-px0 https://github.com/owner/repo/pull/123
-px0 https://gitlab.com/group/subgroup/project/-/merge_requests/45
-px0 https://codeberg.org/owner/repo/pulls/7
-px0 https://bitbucket.org/workspace/repo/pull-requests/9
+javelin https://github.com/owner/repo/pull/123
+javelin https://gitlab.com/group/subgroup/project/-/merge_requests/45
+javelin https://codeberg.org/owner/repo/pulls/7
+javelin https://bitbucket.org/workspace/repo/pull-requests/9
 ```
 
 | Forge | URL shape | Notes |
@@ -43,7 +43,7 @@ px0 https://bitbucket.org/workspace/repo/pull-requests/9
 Trailing paths such as `/files`, `/diffs` or `/diff` are fine. Everything in this document works on every forge. Where a forge behaves differently, [Forge Differences](#forge-differences) says how.
 
 > [!NOTE]
-> Bare PR numbers (e.g. `px0 123`) and the `px0 pr` subcommand have been deprecated in favor of explicit URL routing (`px0 <url>`). Running `px0 pr` provides a helpful reminder to pass the URL directly.
+> Bare PR numbers (e.g. `javelin 123`) and the `javelin pr` subcommand have been deprecated in favor of explicit URL routing (`javelin <url>`). Running `javelin pr` provides a helpful reminder to pass the URL directly.
 
 ### Interactive Preparation Spinner
 Fetching metadata and checking out remote references takes a few moments, so Javelin shows an animated CLI spinner:
@@ -58,7 +58,7 @@ Fetching metadata and checking out remote references takes a few moments, so Jav
 If the pull request is already merged, Javelin opens it directly without blocking, and shows a purple **`Merged`** badge in both the CLI checkout message and the browser review header.
 
 ### Multi-Session Isolation
-Each PR review runs as its own isolated process on its own port. Running `px0 https://github.com/owner/repo/pull/456` while another PR review or local workspace is open will not disturb existing sessions.
+Each PR review runs as its own isolated process on its own port. Running `javelin https://github.com/owner/repo/pull/456` while another PR review or local workspace is open will not disturb existing sessions.
 
 From inside a running Javelin browser session, the Command Palette (`Cmd/Ctrl+K` → **Git: Open Pull Request…**) launches a new review process in a fresh browser tab. In a workspace opened from the [workbench](workbench.md), the PR opens as another workbench workspace instead.
 
@@ -97,7 +97,7 @@ A PR URL can name any host, so Javelin never sends a token to a host it wasn't c
 
 Connecting through the dialog saves the host along with the token. If a token for a *different* host of the same forge is already saved, the new one is used for the current session only and the saved one is left alone.
 
-Tokens are stored in your Javelin settings file (`~/.px0/settings.json`, or `$XDG_CONFIG_HOME/px0/settings.json`) on the machine running Javelin. Git receives them through environment variables scoped to the forge's URL, never on the command line, in remote config, or in URLs, and Javelin strips them from any error text it shows.
+Tokens are stored in your Javelin settings file (`~/.javelin/settings.json`, or `$XDG_CONFIG_HOME/javelin/settings.json`) on the machine running Javelin. Git receives them through environment variables scoped to the forge's URL, never on the command line, in remote config, or in URLs, and Javelin strips them from any error text it shows.
 
 ### Without a token
 - Public repositories still check out, diff, and navigate.
@@ -133,7 +133,7 @@ When hovering over code lines or diff lines:
 ### 4. Batch Applying Comments Locally (`⚡ Batch Apply`)
 Drafted review comments appear in the PR top bar and inline across files:
 - **⚡ Batch Apply** applies all drafted review comments across the whole pull request in one go, using your configured coding agent harness. The agent reads your comments as instructions and changes the code directly in the PR worktree.
-- Comments stay drafts until they are batch-applied or submitted. Drafts are saved outside the repository, per pull request, so reopening the same PR, with `px0 <pr-url>` or from the [workbench](workbench.md), brings them back.
+- Comments stay drafts until they are batch-applied or submitted. Drafts are saved outside the repository, per pull request, so reopening the same PR, with `javelin <pr-url>` or from the [workbench](workbench.md), brings them back.
 
 ### 5. Submitting Reviews
 The PR review bar at the bottom of the screen (right above the comments panel) holds the review summary and the verdict buttons:

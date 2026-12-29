@@ -8,7 +8,7 @@ Javelin includes a built-in visual Settings manager modeled after VS Code. Acces
 
 Developer environments are deeply personal: engineers have strong preferences regarding font sizes, line heights, font families, cursor blink styles, tab spacing, and keybindings. However, managing configuration files manually in text editors or dealing with fragmented config directories can be cumbersome. Furthermore, storing settings inside a workspace repository risks polluting Git commits with personal editor preferences.
 
-Javelin stores all configuration in a single per-user global file (`~/.px0/settings.json` or `$XDG_CONFIG_HOME/px0/settings.json`), completely isolated from your repository files. The visual Settings editor offers a dual-mode experience: an intuitive graphical form with interactive pill buttons for quick toggling, and a synchronized raw JSON editor with schema validation. Changes apply immediately in real time without refreshing the browser.
+Javelin stores all configuration in a single per-user global file (`~/.javelin/settings.json` or `$XDG_CONFIG_HOME/javelin/settings.json`), completely isolated from your repository files. The visual Settings editor offers a dual-mode experience: an intuitive graphical form with interactive pill buttons for quick toggling, and a synchronized raw JSON editor with schema validation. Changes apply immediately in real time without refreshing the browser.
 
 ---
 
@@ -93,5 +93,5 @@ For automated machine setup, dotfile repositories, or scripting, you can directl
 ```
 
 The file is stored at:
-- `~/.px0/settings.json`
-- Or `$XDG_CONFIG_HOME/px0/settings.json` (if `XDG_CONFIG_HOME` is set).
+- `~/.javelin/settings.json`
+- Or `$XDG_CONFIG_HOME/javelin/settings.json` (if `XDG_CONFIG_HOME` is set).

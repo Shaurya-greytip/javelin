@@ -27,7 +27,7 @@ Click **Agent** in the status bar of a project. The menu shows which agents are 
 - **Different accounts:** each agent keeps its own sign-in, so Gemini can use a different Google account from the rest of your computer.
 - **Grok Build** has no command to check its sign-in, so the menu says only that it is installed.
 
-Codex (`codex`) and OpenCode (`opencode`) also appear in the menu once they are installed. For any other tool, start Javelin from a terminal with a command template, such as `px0 -agent "mytool --prompt {prompt}"`.
+Codex (`codex`) and OpenCode (`opencode`) also appear in the menu once they are installed. For any other tool, start Javelin from a terminal with a command template, such as `javelin -agent "mytool --prompt {prompt}"`.
 
 If an agent lists its models, you can pick one at the top of the menu. Otherwise it uses its own default. Agents run with permission to edit files in the project, and Grok Build and Antigravity also approve their own commands, so review the changes afterwards.
 
@@ -37,7 +37,7 @@ If an agent lists its models, you can pick one at the top of the menu. Otherwise
 
 1. **Select Code**: Highlight the lines of code you wish to change in either the source code viewer or the visual git diff view.
 2. **Trigger Composer**: Press **`Alt+E`**, right-click to open the context menu, click **Edit Inline** in the footer selection bar, or click the thread icon that appears beside a line number and choose **Edit Inline**. The comment box opens at the top of the **Threads** pane in the right sidebar, which slides open if it was closed.
-3. **Choose an agent (first time)**: The Agent menu opens if none is chosen yet. Your choice is saved globally in `~/.px0/settings.json`, never in your repository files.
+3. **Choose an agent (first time)**: The Agent menu opens if none is chosen yet. Your choice is saved globally in `~/.javelin/settings.json`, never in your repository files.
 4. **Write a Comment**: Type what needs to change (e.g., *"Handle nil pointer return in error check"* or *"Refactor to use sync.Once"*). Then either **Add comment** (`Enter`) to keep it for a batch, or **Apply now** (`Ctrl/Cmd+Enter`) to run just that one straight away.
 5. **Real-Time Streaming**: Javelin sends the file path, line range, selected code, and prompt to the harness. Progress and agent thought output stream in real time to the terminal stdout where Javelin was launched.
 6. **Saved as a Thread**: Every edit you apply is recorded as a [thread](threads.md), labelled `inline` or `batch` in the Threads list. While an edit runs, its box and the batch bar offer **View thread** to watch it live. Open it later to see what the agent replied and which files it changed, or to ask a follow-up.
@@ -88,13 +88,13 @@ The same harness and model you pick here are also used by the sidebar git panel'
 
 ## Configuration Options
 
-Agent preferences are managed in Settings (`Cmd/Ctrl+,`) or stored in `~/.px0/settings.json`:
+Agent preferences are managed in Settings (`Cmd/Ctrl+,`) or stored in `~/.javelin/settings.json`:
 
 - **Agent: Harness** (`agent.harness`): The default CLI tool to execute (`claude`, `grok`, `agy`, `codex`, `opencode` or `cursor-agent`).
 - **Agent: Timeout Seconds** (`agent.timeoutSeconds`): Maximum execution time before Javelin terminates the background process (defaults to `120` seconds, range `10`–`600`).
 - **CLI Flags**:
-  - `px0 -agent <name>`: Force a specific agent harness for the current session.
-  - `px0 -no-agent`: Completely disable agent editing capabilities.
+  - `javelin -agent <name>`: Force a specific agent harness for the current session.
+  - `javelin -no-agent`: Completely disable agent editing capabilities.
 
 ---
 

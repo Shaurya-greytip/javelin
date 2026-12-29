@@ -135,8 +135,8 @@ func TestUIOutputFunctions(t *testing.T) {
 	}
 
 	buf.Reset()
-	Command("px0 --port 8080", &buf)
-	if !strings.Contains(buf.String(), "px0") {
+	Command("javelin --port 8080", &buf)
+	if !strings.Contains(buf.String(), "javelin") {
 		t.Errorf("Command missing content: %s", buf.String())
 	}
 

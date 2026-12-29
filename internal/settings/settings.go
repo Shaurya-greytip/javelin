@@ -9,10 +9,10 @@ import (
 )
 
 // px0 keeps no state inside a workspace. The user's preferences and choices
-// are stored with the other per-user files px0 writes (~/.px0/settings.json),
+// are stored with the other per-user files px0 writes (~/.javelin/settings.json),
 // never in the working tree.
 
-// Settings stores user configuration written to ~/.px0/settings.json (or XDG_CONFIG_HOME/px0/settings.json).
+// Settings stores user configuration written to ~/.javelin/settings.json (or XDG_CONFIG_HOME/javelin/settings.json).
 // All settings are optional pointers so omitted values fall back to application defaults.
 type Settings struct {
 	Agent  string            `json:"agent,omitempty"`
@@ -48,16 +48,16 @@ type Settings struct {
 var settingsMu sync.Mutex
 
 // Path mirrors stateFilePath in update.go: honour the XDG location when
-// it is set, otherwise fall back to ~/.px0.
+// it is set, otherwise fall back to ~/.javelin.
 func Path() string {
 	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
-		return filepath.Join(xdg, "px0", "settings.json")
+		return filepath.Join(xdg, "javelin", "settings.json")
 	}
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
 		return ""
 	}
-	return filepath.Join(home, ".px0", "settings.json")
+	return filepath.Join(home, ".javelin", "settings.json")
 }
 
 // SchemaItem describes a configurable setting for dynamic rendering in the settings modal.
@@ -363,7 +363,7 @@ var Schema = []SchemaItem{
 	{
 		Key:         "github.token",
 		Title:       "GitHub Token",
-		Description: "Personal access token used to check out and review pull requests (px0 <url>). Takes precedence over the GITHUB_TOKEN environment variable and 'gh auth token'.",
+		Description: "Personal access token used to check out and review pull requests (javelin <url>). Takes precedence over the GITHUB_TOKEN environment variable and 'gh auth token'.",
 		Category:    "GitHub",
 		Type:        "string",
 		Default:     "",
@@ -423,7 +423,7 @@ var Schema = []SchemaItem{
 	{
 		Key:         "server.basePath",
 		Title:       "Base Path",
-		Description: "Base URL path prefix for the px0 server and web interface (e.g. /rev-123/).",
+		Description: "Base URL path prefix for the Javelin server and web interface (e.g. /rev-123/).",
 		Category:    "Server",
 		Type:        "string",
 		Default:     "/",
@@ -431,7 +431,7 @@ var Schema = []SchemaItem{
 	{
 		Key:         "tips.enabled",
 		Title:       "Show Tips in Interface",
-		Description: "Controls whether px0 periodically shows helpful tips and tricks in the interface.",
+		Description: "Controls whether Javelin periodically shows helpful tips and tricks in the interface.",
 		Category:    "General",
 		Type:        "boolean",
 		Default:     true,

@@ -523,7 +523,7 @@ func gitSnapshotWorktree(root string) string {
 	if !info.ok {
 		return ""
 	}
-	tmpFile, err := os.CreateTemp("", "px0-idx-*")
+	tmpFile, err := os.CreateTemp("", "javelin-idx-*")
 	if err != nil {
 		return ""
 	}
@@ -541,10 +541,10 @@ func gitSnapshotWorktree(root string) string {
 
 	env := append(os.Environ(),
 		"GIT_INDEX_FILE="+tmpIdx,
-		"GIT_AUTHOR_NAME=px0",
-		"GIT_AUTHOR_EMAIL=px0@localhost",
-		"GIT_COMMITTER_NAME=px0",
-		"GIT_COMMITTER_EMAIL=px0@localhost",
+		"GIT_AUTHOR_NAME=javelin",
+		"GIT_AUTHOR_EMAIL=javelin@localhost",
+		"GIT_COMMITTER_NAME=javelin",
+		"GIT_COMMITTER_EMAIL=javelin@localhost",
 	)
 
 	addCmd := gitCmdFor(info, root, "add", "-A")
@@ -564,10 +564,10 @@ func gitSnapshotWorktree(root string) string {
 		return ""
 	}
 
-	ctArgs := []string{"commit-tree", treeSHA, "-m", "px0 turn snapshot"}
+	ctArgs := []string{"commit-tree", treeSHA, "-m", "javelin turn snapshot"}
 	if headOut, err := gitCmdFor(info, root, "rev-parse", "--verify", "HEAD").Output(); err == nil {
 		if headSHA := strings.TrimSpace(string(headOut)); validSHA(headSHA) {
-			ctArgs = []string{"commit-tree", treeSHA, "-p", headSHA, "-m", "px0 turn snapshot"}
+			ctArgs = []string{"commit-tree", treeSHA, "-p", headSHA, "-m", "javelin turn snapshot"}
 		}
 	}
 	ctCmd := gitCmdFor(info, root, ctArgs...)

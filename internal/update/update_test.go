@@ -47,14 +47,14 @@ func TestCompareSemver(t *testing.T) {
 func TestFetchLatestRelease(t *testing.T) {
 	fakeRelease := githubRelease{
 		TagName: "v0.2.0",
-		Name:    "px0 v0.2.0",
+		Name:    "javelin v0.2.0",
 		Assets: []struct {
 			Name               string `json:"name"`
 			BrowserDownloadURL string `json:"browser_download_url"`
 		}{
 			{
-				Name:               "px0-0.2.0-linux-amd64",
-				BrowserDownloadURL: "https://example.com/download/px0",
+				Name:               "javelin-0.2.0-linux-amd64",
+				BrowserDownloadURL: "https://example.com/download/javelin",
 			},
 		},
 	}
@@ -65,7 +65,7 @@ func TestFetchLatestRelease(t *testing.T) {
 	}))
 	defer server.Close()
 
-	t.Setenv("PX0_UPDATE_URL", server.URL)
+	t.Setenv("JAVELIN_UPDATE_URL", server.URL)
 
 	rel, err := fetchLatestRelease("test/repo")
 	if err != nil {
@@ -75,7 +75,7 @@ func TestFetchLatestRelease(t *testing.T) {
 	if rel.TagName != "v0.2.0" {
 		t.Errorf("got TagName %q, want v0.2.0", rel.TagName)
 	}
-	if len(rel.Assets) != 1 || rel.Assets[0].Name != "px0-0.2.0-linux-amd64" {
+	if len(rel.Assets) != 1 || rel.Assets[0].Name != "javelin-0.2.0-linux-amd64" {
 		t.Errorf("unexpected assets: %+v", rel.Assets)
 	}
 }
@@ -84,7 +84,7 @@ func TestUpdateStatePersistence(t *testing.T) {
 	tmpDir := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", tmpDir)
 
-	statePath := filepath.Join(tmpDir, "px0", "update_check.json")
+	statePath := filepath.Join(tmpDir, "javelin", "update_check.json")
 	if _, err := os.Stat(statePath); !os.IsNotExist(err) {
 		t.Fatalf("expected state file to not exist yet")
 	}
@@ -110,7 +110,7 @@ func TestUpdateStatePersistence(t *testing.T) {
 }
 
 func TestDownloadVerifiedAsset(t *testing.T) {
-	assetName := "px0-0.2.0-linux-amd64"
+	assetName := "javelin-0.2.0-linux-amd64"
 	binary := []byte("test binary")
 	digest := fmt.Sprintf("%x", sha256.Sum256(binary))
 
@@ -137,7 +137,7 @@ func TestDownloadVerifiedAsset(t *testing.T) {
 }
 
 func TestDownloadVerifiedAssetRejectsMismatch(t *testing.T) {
-	assetName := "px0-0.2.0-linux-amd64"
+	assetName := "javelin-0.2.0-linux-amd64"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/checksums.txt" {
 			_, _ = fmt.Fprintf(w, "%064x  %s\n", 0, assetName)
@@ -154,7 +154,7 @@ func TestDownloadVerifiedAssetRejectsMismatch(t *testing.T) {
 }
 
 func TestChecksumForRejectsMissingAndMalformedEntries(t *testing.T) {
-	assetName := "px0-0.2.0-linux-amd64"
+	assetName := "javelin-0.2.0-linux-amd64"
 	for name, checksums := range map[string]string{
 		"missing":   fmt.Sprintf("%064x  other-asset\n", 0),
 		"malformed": "not-a-sha256  " + assetName + "\n",
@@ -175,23 +175,23 @@ func TestRunSelfUpdateMock(t *testing.T) {
 		ext = ".exe"
 	}
 
-	newBinPath := filepath.Join(tmpDir, "new-px0"+ext)
+	newBinPath := filepath.Join(tmpDir, "new-javelin"+ext)
 	// Write a shell script / batch script or copy existing current test binary
-	script := "#!/bin/sh\necho 'px0 0.2.0 (" + runtime.GOOS + "/" + runtime.GOARCH + ")'\n"
+	script := "#!/bin/sh\necho 'javelin 0.2.0 (" + runtime.GOOS + "/" + runtime.GOARCH + ")'\n"
 	if err := os.WriteFile(newBinPath, []byte(script), 0o755); err != nil {
 		t.Fatalf("failed to write fake binary: %v", err)
 	}
 
-	assetName := fmt.Sprintf("px0-0.2.0-%s-%s%s", runtime.GOOS, runtime.GOARCH, ext)
+	assetName := fmt.Sprintf("javelin-0.2.0-%s-%s%s", runtime.GOOS, runtime.GOARCH, ext)
 
 	// Setup mock server
 	var serverURL string
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/repos/test/px0/releases/latest":
+		case "/repos/test/javelin/releases/latest":
 			rel := githubRelease{
 				TagName: "v0.2.0",
-				Name:    "px0 v0.2.0",
+				Name:    "javelin v0.2.0",
 				Assets: []struct {
 					Name               string `json:"name"`
 					BrowserDownloadURL string `json:"browser_download_url"`
@@ -213,11 +213,11 @@ func TestRunSelfUpdateMock(t *testing.T) {
 	defer ts.Close()
 	serverURL = ts.URL
 
-	t.Setenv("PX0_REPO", "test/px0")
-	t.Setenv("PX0_UPDATE_URL", ts.URL+"/repos/test/px0/releases/latest")
+	t.Setenv("JAVELIN_REPO", "test/javelin")
+	t.Setenv("JAVELIN_UPDATE_URL", ts.URL+"/repos/test/javelin/releases/latest")
 	t.Setenv("XDG_STATE_HOME", tmpDir)
 
-	rel, err := fetchLatestRelease("test/px0")
+	rel, err := fetchLatestRelease("test/javelin")
 	if err != nil {
 		t.Fatalf("fetchLatestRelease returned error: %v", err)
 	}
@@ -238,13 +238,13 @@ func TestInstallUpdate(t *testing.T) {
 	}
 
 	tmpDir := t.TempDir()
-	execPath := filepath.Join(tmpDir, "px0")
-	if err := os.WriteFile(execPath, []byte("#!/bin/sh\necho 'px0 0.1.0'\n"), 0o755); err != nil {
+	execPath := filepath.Join(tmpDir, "javelin")
+	if err := os.WriteFile(execPath, []byte("#!/bin/sh\necho 'javelin 0.1.0'\n"), 0o755); err != nil {
 		t.Fatalf("failed to seed current binary: %v", err)
 	}
 
-	assetName := fmt.Sprintf("px0-0.2.0-%s-%s", runtime.GOOS, runtime.GOARCH)
-	newBinary := []byte("#!/bin/sh\necho 'px0 0.2.0'\n")
+	assetName := fmt.Sprintf("javelin-0.2.0-%s-%s", runtime.GOOS, runtime.GOARCH)
+	newBinary := []byte("#!/bin/sh\necho 'javelin 0.2.0'\n")
 	digest := fmt.Sprintf("%x", sha256.Sum256(newBinary))
 
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -297,7 +297,7 @@ func TestInstallUpdate(t *testing.T) {
 func TestAutoUpdateFastPathSkipsNetwork(t *testing.T) {
 	tmpDir := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", tmpDir)
-	t.Setenv("PX0_UPDATE_URL", "http://127.0.0.1:1/should-not-be-hit")
+	t.Setenv("JAVELIN_UPDATE_URL", "http://127.0.0.1:1/should-not-be-hit")
 
 	writeUpdateState(&updateState{LastChecked: time.Now(), LatestVer: "0.1.0"})
 
@@ -319,7 +319,7 @@ func TestAutoUpdateDueCheckSkipsInstallWhenUpToDate(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(rel)
 	}))
 	defer ts.Close()
-	t.Setenv("PX0_UPDATE_URL", ts.URL)
+	t.Setenv("JAVELIN_UPDATE_URL", ts.URL)
 
 	AutoUpdate("0.1.0")
 
@@ -368,7 +368,7 @@ func TestAutoUpdateVerbosePrintsUpToDate(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(rel)
 	}))
 	defer ts.Close()
-	t.Setenv("PX0_UPDATE_URL", ts.URL)
+	t.Setenv("JAVELIN_UPDATE_URL", ts.URL)
 
 	out := captureAutoUpdateStdout(t, func() { AutoUpdate("0.1.0") })
 	if !strings.Contains(out, "up to date") {
@@ -384,7 +384,7 @@ func TestAutoUpdateVerbosePrintsUpToDateFromCache(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", tmpDir)
-	t.Setenv("PX0_UPDATE_URL", "http://127.0.0.1:1/should-not-be-hit")
+	t.Setenv("JAVELIN_UPDATE_URL", "http://127.0.0.1:1/should-not-be-hit")
 
 	writeUpdateState(&updateState{LastChecked: time.Now(), LatestVer: "0.1.0"})
 
@@ -410,7 +410,7 @@ func TestAutoUpdateQuietWhenNotVerbose(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(rel)
 	}))
 	defer ts.Close()
-	t.Setenv("PX0_UPDATE_URL", ts.URL)
+	t.Setenv("JAVELIN_UPDATE_URL", ts.URL)
 
 	out := captureAutoUpdateStdout(t, func() { AutoUpdate("0.1.0") })
 	if out != "" {

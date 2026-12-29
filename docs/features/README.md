@@ -1,6 +1,6 @@
 # Javelin Features Guide
 
-Javelin is a workspace for Java projects, built on the px0 code reader. It provides instant access to codebases of any size with minimal resource consumption (~20–30 MB server RAM, ~100–180 MB total including the browser tab, < 1 ms startup).
+Javelin is a workspace for Java projects, built on the [px0](https://github.com/px0-ai/px0) code reader. It provides instant access to codebases of any size with minimal resource consumption (~20–30 MB server RAM, ~100–180 MB total including the browser tab, < 1 ms startup).
 
 This directory provides comprehensive documentation for all Javelin user-facing features, detailing how each capability works, its role in developer and AI agent pairing workflows, interactive controls, and configuration options.
 
@@ -15,11 +15,11 @@ This directory provides comprehensive documentation for all Javelin user-facing 
 | **Symbol Outline** | `Cmd/Ctrl+Shift+O` | In-file function, class, and struct hierarchy with regex fallback | [Symbol Outline](symbol-outline.md) |
 | **In-File Find & Caret** | `Cmd/Ctrl+F`, `Cmd/Ctrl+G` | Active document search, minimap match markers, and line jumps | [In-File Search](in-file-search.md) |
 | **Git Awareness, Diffs & Stage/Commit/Push/Pull** | `Cmd/Ctrl+D` | Real-time status stream, stat cache fast-path, split / unified diffs with intra-line highlights, single-hunk staging/discard, sidebar panel to stage/commit/push/pull with auto-staging, and AI-powered commit messages and rebase/merge | [Git Integration](git-integration.md) |
-| **Workbench** | `px0`, or the Mac app | Projects as tabs in one window, each with Code, Git and App views; pull requests as worktrees of your clone | [Workbench](workbench.md) |
+| **Workbench** | `javelin`, or the Mac app | Projects as tabs in one window, each with Code, Git and App views; pull requests as worktrees of your clone | [Workbench](workbench.md) |
 | **Running Apps** | **Start** on a project | Start and stop Spring Boot apps and read their logs without opening the project | [Run apps](workbench.md#run-apps) |
 | **Services** | **Services** panel | Start and stop Homebrew services and Docker containers, listed by the `brew` and `docker` commands | [Services](workbench.md#services) |
 | **Java Navigation** | `Cmd/Ctrl+Alt+B`, `Cmd/Ctrl+U`, `Ctrl+H` | Implementations, super methods, type hierarchy and gutter icons, which keep working when the build is broken | [Java](lsp-code-intelligence.md#java) |
-| **Pull Request Review** | `px0 <pr-url>`, `Alt+R` | GitHub, GitLab, Gitea/Forgejo and Bitbucket Cloud: full-tree checkout, merge-base diffing, draft comments with Approve / Request Changes / Comment, AI conflict resolution, merging, and committing/pushing/pulling straight from the checkout | [Pull Request Review](github-pr-review.md) · [Getting Started](pr-review-getting-started.md) |
+| **Pull Request Review** | `javelin <pr-url>`, `Alt+R` | GitHub, GitLab, Gitea/Forgejo and Bitbucket Cloud: full-tree checkout, merge-base diffing, draft comments with Approve / Request Changes / Comment, AI conflict resolution, merging, and committing/pushing/pulling straight from the checkout | [Pull Request Review](github-pr-review.md) · [Getting Started](pr-review-getting-started.md) |
 | **Tips & Tricks System** | `?` / `#btn-help` | Interactive floating tip widget, and inspector tab | [Tips System](tips-system.md) |
 | **Direct File Editing** | `Cmd/Ctrl+E`, `Cmd/Ctrl+S` | Edit and save a file in the browser, in-editor find (`Cmd/Ctrl+F`), create new files and folders, word wrap and unsaved-change protection | [File Editing](file-editing.md) |
 | **Coding Agent Editing** | `Alt+E`, Right-click | Delegating edits to Claude, Grok Build, Gemini and more | [Agent Editing](agent-editing.md) |
@@ -68,7 +68,7 @@ Modern developers spend substantial time verifying diffs and reviewing code gene
 - **[Stage, Commit, Push, Pull & AI Rebase/Merge](git-integration.md)**: A resizable git panel at the bottom of the sidebar stages files (per-file tick, hunk-level stage/unstage/discard, or Stage All), commits (with auto-staging if no files are explicitly staged), pushes, and pulls fast-forward-only. If history has diverged, Javelin displays a notice card offering **Rebase with AI** (to replay commits linearly) or **Merge with AI** (to join histories via merge commit) using your configured coding harness, with full abort/finish controls. **Commit with AI** writes commit messages automatically from the staged diff.
 - **[Browse Recent & Unpushed Commits](git-integration.md)**: Browse committed changes directly from the sidebar. Expand any recent or unpushed commit to inspect touched files, view diffs in commit-pinned tabs with ‹/› neighbor navigation, and copy short hashes.
 - **[Getting Started with Pull Request Review](pr-review-getting-started.md)**: Your first review end to end: open a PR, connect your forge (token steps for GitHub, GitLab, Gitea/Forgejo and Bitbucket), review, fix, resolve conflicts, merge, plus troubleshooting.
-- **[Pull Request Review](github-pr-review.md)**: `px0 <pr-url>` checks out a GitHub, GitLab, Gitea/Forgejo or Bitbucket Cloud PR's full source tree into its own process, diffs it against the PR's merge-base instead of `HEAD`, lets you draft inline review comments, batch-apply them with coding agents, submit Approve / Request Changes / Comment, have your coding harness resolve conflicts with the base branch (**Rebase with AI**), rewrite commit messages with AI upon squash, and merge with any method the repository allows — and the same git panel lets you commit and push fixes back to the PR's own branch, or pull in commits pushed by someone else mid-review.
+- **[Pull Request Review](github-pr-review.md)**: `javelin <pr-url>` checks out a GitHub, GitLab, Gitea/Forgejo or Bitbucket Cloud PR's full source tree into its own process, diffs it against the PR's merge-base instead of `HEAD`, lets you draft inline review comments, batch-apply them with coding agents, submit Approve / Request Changes / Comment, have your coding harness resolve conflicts with the base branch (**Rebase with AI**), rewrite commit messages with AI upon squash, and merge with any method the repository allows — and the same git panel lets you commit and push fixes back to the PR's own branch, or pull in commits pushed by someone else mid-review.
 
 ---
 
@@ -96,7 +96,7 @@ Repositories contain documentation, architecture notes, and graphical assets alo
 
 Javelin adapts to developer habits and viewing environments without requiring manual config file tinkering:
 
-- **[Settings & Preferences System](settings-and-configuration.md)**: Comprehensive settings manager accessible via `Cmd/Ctrl+,`. Offers a VS Code-style graphical UI with interactive attribute pills alongside a raw JSON editor (`~/.px0/settings.json`) that updates themes, typography, diff layouts, and search behavior in real time without refreshing the browser.
+- **[Settings & Preferences System](settings-and-configuration.md)**: Comprehensive settings manager accessible via `Cmd/Ctrl+,`. Offers a VS Code-style graphical UI with interactive attribute pills alongside a raw JSON editor (`~/.javelin/settings.json`) that updates themes, typography, diff layouts, and search behavior in real time without refreshing the browser.
 - **[Themes & Styling](themes-and-styling.md)**: 14 built-in dark and light themes crafted for high readability and visual consistency across all panels, diffs, and markdown documents.
 - **[Tips & Tricks System](tips-system.md)**: Interactive discoverability system featuring a gentle floating tip widget, dedicated inspector tab, and `#btn-help` sidebar trigger.
 - **[Vim Keybindings & Modal Navigation](vim-mode.md)**: Full modal navigation emulation supporting Normal, Visual, and Motion modes for developers accustomed to Vim, Neovim, or Helix.

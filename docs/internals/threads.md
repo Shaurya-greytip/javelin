@@ -15,7 +15,7 @@ Threads are the conversational sibling of [inline edits](agent-editing.md). They
 sequenceDiagram
     autonumber
     participant UI as Browser (thread.js)
-    participant S as px0 (agent.go / server.go)
+    participant S as javelin (agent.go / server.go)
     participant H as Harness
     participant G as git
 
@@ -79,7 +79,7 @@ The feed is Server-Sent Events at `/api/threads/stream`. The browser does not op
 
 ## 4. Persistence
 
-Threads are stored per workspace at `<config dir>/threads/<sha256(root)[:8]>.json`, beside `settings.json` (`$XDG_CONFIG_HOME/px0/` or `~/.px0/`), never inside the working tree. The file is written atomically (temp file, then rename) with mode `0600`, since it holds code snippets and replies.
+Threads are stored per workspace at `<config dir>/threads/<sha256(root)[:8]>.json`, beside `settings.json` (`$XDG_CONFIG_HOME/javelin/` or `~/.javelin/`), never inside the working tree. The file is written atomically (temp file, then rename) with mode `0600`, since it holds code snippets and replies.
 
 It is saved when a turn starts, when it ends, on delete, and at most every two seconds while a reply is streaming, so an exit mid-turn loses seconds rather than the answer. On load, any turn still marked running is closed as interrupted, since its process died with Javelin.
 

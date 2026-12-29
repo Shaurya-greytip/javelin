@@ -95,7 +95,7 @@ var ErrPRMergedCancelled = errors.New("PR is already merged; opening cancelled")
 // (re-sync after new commits land on the PR).
 func computeDiffBase(worktree, srcRepo, srcRemote string, fg forgeGit, baseRef string, num int, onProgress func(string)) (diffBase, diffBaseWarning string) {
 	if onProgress != nil {
-		onProgress(fmt.Sprintf("Computing merge base with %s...", baseRef))
+		onProgress("Comparing with " + baseRef)
 	}
 	diffBase = "HEAD"
 	if srcRemote == "" {
@@ -118,7 +118,7 @@ func computeDiffBase(worktree, srcRepo, srcRemote string, fg forgeGit, baseRef s
 		if fetchErr != "" {
 			diffBaseWarning = fmt.Sprintf("%s (%s)", diffBaseWarning, fetchErr)
 		}
-		fmt.Fprintln(os.Stderr, "px0: warning:", diffBaseWarning)
+		fmt.Fprintln(os.Stderr, "javelin: warning:", diffBaseWarning)
 		if onProgress != nil {
 			onProgress("Warning: " + diffBaseWarning)
 		}
@@ -153,7 +153,7 @@ func (p *prSession) git() forgeGit {
 
 // prBaseRef is where a session keeps its fetched copy of the PR's base
 // branch: the ref diffs are measured from and an agent rebase targets.
-func prBaseRef(num int) string { return fmt.Sprintf("refs/px0/base/%d", num) }
+func prBaseRef(num int) string { return fmt.Sprintf("refs/javelin/base/%d", num) }
 
 // fetchPRBase force-updates prBaseRef(num) from the PR's base branch,
 // returning git's error text ("" on success). Forced, so a base branch that
@@ -184,14 +184,18 @@ func checkoutPR(ctx context.Context, provider GitProvider, target PRTarget, cwd 
 	token, tokenSource := provider.ResolveToken(cfg, target)
 
 	if onProgress != nil {
-		onProgress(fmt.Sprintf("Fetching PR #%d metadata from %s...", target.Number, provider.Name()))
+		onProgress(fmt.Sprintf("Getting the details of PR #%d", target.Number))
 	}
-	meta, err := provider.FetchPR(ctx, target, token)
+	// Only the questions to the forge have a time limit. Downloads do not: how
+	// long they take depends on the repository.
+	ask, cancel := context.WithTimeout(ctx, prAskTimeout)
+	defer cancel()
+	meta, err := provider.FetchPR(ask, target, token)
 	if err != nil {
 		return nil, err
 	}
 
-	tmp, err := os.MkdirTemp("", "px0-pr-*")
+	tmp, err := os.MkdirTemp("", "javelin-pr-*")
 	if err != nil {
 		return nil, err
 	}
@@ -210,16 +214,18 @@ func checkoutPR(ctx context.Context, provider GitProvider, target PRTarget, cwd 
 	num := target.Number
 	if srcRepo != "" && fg.HeadRef != "" {
 		if onProgress != nil {
-			onProgress(fmt.Sprintf("Fetching PR #%d head and preparing worktree...", num))
+			onProgress(fmt.Sprintf("Fetching the changes of PR #%d", num))
 		}
-		headRefspec := fmt.Sprintf("+%s:refs/px0/pr/%d", fg.HeadRef, num)
-		if out, err := gitLocalThenToken(fg.Auth, "-C", srcRepo, "fetch", "--no-tags", srcRemote, headRefspec); err != nil {
+		headRefspec := fmt.Sprintf("+%s:refs/javelin/pr/%d", fg.HeadRef, num)
+		if out, err := gitLocalThenTokenProgress(ctx, fg.Auth, "", fmt.Sprintf("Fetching the changes of PR #%d", num), onProgress,
+			"-C", srcRepo, "fetch", "--progress", "--no-tags", srcRemote, headRefspec); err != nil {
 			cleanup()
 			return nil, fmt.Errorf("git fetch PR head: %w: %s", err, fg.Auth.redact(strings.TrimSpace(string(out))))
 		}
-		// A partial clone (the workbench's own) fetches file contents here.
-		if out, err := gitLocalThenToken(fg.Auth, "-C", srcRepo, "worktree", "add", "--detach", tmp, fmt.Sprintf("refs/px0/pr/%d", num)); err != nil {
+		if out, err := addPRWorktree(ctx, fg.Auth, srcRepo, srcRemote, tmp, prHeadRef(num), onProgress); err != nil {
 			cleanup()
+			exec.Command("git", "-C", srcRepo, "worktree", "prune").Run()
+			exec.Command("git", "-C", srcRepo, "update-ref", "-d", prHeadRef(num)).Run()
 			return nil, fmt.Errorf("git worktree add: %w: %s", err, fg.Auth.redact(strings.TrimSpace(string(out))))
 		}
 	} else {
@@ -227,13 +233,14 @@ func checkoutPR(ctx context.Context, provider GitProvider, target PRTarget, cwd 
 		// branch itself, from wherever it lives (a fork included).
 		srcRepo, srcRemote = "", ""
 		if onProgress != nil {
-			onProgress(fmt.Sprintf("Cloning PR #%d (%s)...", num, meta.HeadRef))
+			onProgress(fmt.Sprintf("Downloading PR #%d (%s)", num, meta.HeadRef))
 		}
 		cloneURL := meta.HeadRepoCloneURL
 		if cloneURL == "" {
 			cloneURL = fg.CloneURL
 		}
-		if out, err := gitAuthCmd(fg.Auth, "clone", "--filter=blob:none", "--branch", meta.HeadRef, "--single-branch", cloneURL, tmp).CombinedOutput(); err != nil {
+		if out, err := runGit(ctx, gitAuthCmd(fg.Auth, "clone", "--progress", "--filter=blob:none", "--branch", meta.HeadRef, "--single-branch", cloneURL, tmp),
+			fmt.Sprintf("Downloading PR #%d", num), onProgress); err != nil {
 			cleanup()
 			return nil, fmt.Errorf("git clone PR head: %w: %s", err, fg.Auth.redact(strings.TrimSpace(string(out))))
 		}
@@ -241,7 +248,10 @@ func checkoutPR(ctx context.Context, provider GitProvider, target PRTarget, cwd 
 
 	diffBase, diffBaseWarning := computeDiffBase(tmp, srcRepo, srcRemote, fg, meta.BaseRef, num, onProgress)
 
-	writeAccess := provider.CheckPushAccess(ctx, target, token)
+	// Its own limit: a slow download must not look like missing access.
+	ask, cancel = context.WithTimeout(ctx, prAskTimeout)
+	defer cancel()
+	writeAccess := provider.CheckPushAccess(ask, target, token)
 
 	return &prSession{
 		provider:        provider,
@@ -256,6 +266,24 @@ func checkoutPR(ctx context.Context, provider GitProvider, target PRTarget, cwd 
 		srcRepo:         srcRepo,
 		srcRemote:       srcRemote,
 	}, nil
+}
+
+// prAskTimeout is how long one question to the forge may take.
+const prAskTimeout = 60 * time.Second
+
+func prHeadRef(num int) string { return fmt.Sprintf("refs/javelin/pr/%d", num) }
+
+// addPRWorktree checks ref out into dir as a worktree of repo. The steps git
+// would do in one silent go are separate here, so each can say how far it is.
+func addPRWorktree(ctx context.Context, auth gitAuth, repo, remote, dir, ref string, onProgress func(string)) ([]byte, error) {
+	fetchMissingFiles(ctx, auth, repo, remote, ref, onProgress)
+	if out, err := runGit(ctx, gitAuthCmd(gitAuth{}, "-C", repo, "worktree", "add", "--no-checkout", "--detach", dir, ref), "", nil); err != nil {
+		return out, err
+	}
+	if onProgress != nil {
+		onProgress("Writing files")
+	}
+	return gitLocalThenTokenProgress(ctx, auth, "", "Downloading files", onProgress, "-C", dir, "checkout", "--progress", "--force", "HEAD")
 }
 
 func (p *prSession) Root() string { return p.worktree }
@@ -331,8 +359,8 @@ func (p *prSession) Close() {
 	}
 	if p.srcRepo != "" {
 		exec.Command("git", "-C", p.srcRepo, "worktree", "remove", "--force", p.worktree).Run()
-		exec.Command("git", "-C", p.srcRepo, "update-ref", "-d", fmt.Sprintf("refs/px0/pr/%d", p.meta.Number)).Run()
-		exec.Command("git", "-C", p.srcRepo, "update-ref", "-d", fmt.Sprintf("refs/px0/base/%d", p.meta.Number)).Run()
+		exec.Command("git", "-C", p.srcRepo, "update-ref", "-d", fmt.Sprintf("refs/javelin/pr/%d", p.meta.Number)).Run()
+		exec.Command("git", "-C", p.srcRepo, "update-ref", "-d", fmt.Sprintf("refs/javelin/base/%d", p.meta.Number)).Run()
 	}
 	os.RemoveAll(p.worktree)
 }
@@ -408,7 +436,7 @@ func (p *prSession) writeScopeFile(name, content string) string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.scopeDir == "" {
-		dir, err := os.MkdirTemp("", "px0-prdiff-*")
+		dir, err := os.MkdirTemp("", "javelin-prdiff-*")
 		if err != nil {
 			return ""
 		}
@@ -456,7 +484,7 @@ func (p *prSession) Pull() (info string, err error) {
 	// the remote that clone can already authenticate to.
 	newRef := "FETCH_HEAD"
 	if srcRepo != "" && token == "" && fg.HeadRef != "" {
-		newRef = fmt.Sprintf("refs/px0/pr/%d", num)
+		newRef = fmt.Sprintf("refs/javelin/pr/%d", num)
 		headRefspec := fmt.Sprintf("+%s:%s", fg.HeadRef, newRef)
 		if out, err := exec.Command("git", "-C", srcRepo, "fetch", "--no-tags", srcRemote, headRefspec).CombinedOutput(); err != nil {
 			return "", fmt.Errorf("git fetch PR head: %w: %s", err, strings.TrimSpace(string(out)))

@@ -15,10 +15,10 @@ It works the same on **GitHub**, **GitLab** (gitlab.com and self-hosted), **Gite
 Copy the PR's URL from your browser and pass it to Javelin:
 
 ```bash
-px0 https://github.com/owner/repo/pull/123
-px0 https://gitlab.com/group/project/-/merge_requests/45
-px0 https://codeberg.org/owner/repo/pulls/7
-px0 https://bitbucket.org/workspace/repo/pull-requests/9
+javelin https://github.com/owner/repo/pull/123
+javelin https://gitlab.com/group/project/-/merge_requests/45
+javelin https://codeberg.org/owner/repo/pulls/7
+javelin https://bitbucket.org/workspace/repo/pull-requests/9
 ```
 
 Javelin checks out the PR into a temporary directory and opens it in your browser. Run it from inside a clone of the repository if you have one: Javelin then adds a worktree to that clone instead of cloning again, which is much faster for large repositories.
@@ -40,7 +40,7 @@ The same steps, per forge:
 
 ### GitHub
 1. Open [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new) (a fine-grained token).
-2. Name it (e.g. `px0`) and pick an expiration.
+2. Name it (e.g. `javelin`) and pick an expiration.
 3. Under **Repository access**, choose the repositories you review, or **All repositories**.
 4. Under **Repository permissions**, set **Contents** and **Pull requests** to **Read and write**.
 5. Generate the token and paste it into Javelin.
@@ -77,7 +77,7 @@ A **repository, project or workspace access token** (created in the repository's
 Environment variables: `BITBUCKET_TOKEN`, plus `BITBUCKET_EMAIL` for an API token.
 
 ### Where the token lives
-Tokens are saved in your Javelin settings file (`~/.px0/settings.json`, or `$XDG_CONFIG_HOME/px0/settings.json`) on the machine running Javelin, and can be changed under Settings (`Cmd/Ctrl+,`) → the forge's section. Javelin sends a token only to the host it was set up for. Git gets the token through environment variables, never on the command line or in a URL.
+Tokens are saved in your Javelin settings file (`~/.javelin/settings.json`, or `$XDG_CONFIG_HOME/javelin/settings.json`) on the machine running Javelin, and can be changed under Settings (`Cmd/Ctrl+,`) → the forge's section. Javelin sends a token only to the host it was set up for. Git gets the token through environment variables, never on the command line or in a URL.
 
 ---
 
@@ -135,7 +135,7 @@ When the pill says **Ready to merge**, use the split button next to Approve:
 | *Merge blocked* | Branch protection: required approvals, checks, or resolved threads. | Hover the pill for the reason, and meet the requirement on the forge. |
 | The merge is refused although the pill said ready | On Gitea and Bitbucket, protection rules only show up when merging. | The error names the rule. |
 | *The PR has new commits since this checkout* | Someone pushed after you loaded the PR. | **Pull**, review the new commits, then merge. |
-| *someone else pushed … since this checkout* on force-push | The lease protected their commits; your rebase exists only in this checkout. | Reopen the PR (`px0 <url>`) to pick up their commits, then **Resolve conflicts** again. |
+| *someone else pushed … since this checkout* on force-push | The lease protected their commits; your rebase exists only in this checkout. | Reopen the PR (`javelin <url>`) to pick up their commits, then **Resolve conflicts** again. |
 | *diff base unresolved* badge, empty diff | Javelin couldn't fetch the base branch. | Check that the token can read the repository, then **Pull** to retry. |
 | **Rebase with AI** / **Rewrite with AI** missing | No coding harness is installed. | Install one (see [Editing with Coding Agents](agent-editing.md)). |
 

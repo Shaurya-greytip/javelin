@@ -46,14 +46,16 @@ import (
 )
 
 const (
-	wbReadyPrefix  = "px0-ready "     // a child prints this, then its address, once it is listening
-	wbStartTimeout = 3 * time.Minute  // a PR checkout may clone a large repository
-	wbIdleAfter    = 30 * time.Minute // stop a child nobody has had open for this long
-	wbStopGrace    = 5 * time.Second  // how long a child gets to clean up before it is killed
-	wbMaxRecent    = 50               // unpinned entries kept in workbench.json
-	wbMaxBrowse    = 5000             // directory entries listed by the folder browser
-	wbLogLines     = 20               // child output lines kept for error reports
-	wbPingTimeout  = 400 * time.Millisecond
+	wbProgressPrefix = "javelin-progress " // a starting child prints this, then what it is doing
+	wbReadyPrefix    = "javelin-ready "    // a child prints this, then its address, once it is listening
+	wbStartTimeout   = 3 * time.Minute     // how long a starting child may go without saying anything
+	wbPRTimeout      = 10 * time.Minute    // the same for a PR, where the server may need long to prepare a download
+	wbIdleAfter      = 30 * time.Minute    // stop a child nobody has had open for this long
+	wbStopGrace      = 5 * time.Second     // how long a child gets to clean up before it is killed
+	wbMaxRecent      = 50                  // unpinned entries kept in workbench.json
+	wbMaxBrowse      = 5000                // directory entries listed by the folder browser
+	wbLogLines       = 20                  // child output lines kept for error reports
+	wbPingTimeout    = 400 * time.Millisecond
 )
 
 // wbItem is one entry in workbench.json: a directory or a pull request.
@@ -81,15 +83,15 @@ type wbFile struct {
 }
 
 // workbenchStateDir is where workbench.json and the instance lock live:
-// $XDG_STATE_HOME/px0 when set, otherwise ~/.px0, like the session files.
+// $XDG_STATE_HOME/javelin when set, otherwise ~/.javelin, like the session files.
 func workbenchStateDir() string {
 	if xdg := os.Getenv("XDG_STATE_HOME"); xdg != "" {
-		return filepath.Join(xdg, "px0")
+		return filepath.Join(xdg, "javelin")
 	}
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		return filepath.Join(home, ".px0")
+		return filepath.Join(home, ".javelin")
 	}
-	return filepath.Join(os.TempDir(), "px0")
+	return filepath.Join(os.TempDir(), "javelin")
 }
 
 func workbenchStorePath() string { return filepath.Join(workbenchStateDir(), "workbench.json") }
@@ -322,10 +324,10 @@ func (c *wbChild) failure() string {
 	c.logMu.Lock()
 	defer c.logMu.Unlock()
 	for i := len(c.log) - 1; i >= 0; i-- {
-		if strings.HasPrefix(c.log[i], "px0: ") {
+		if strings.HasPrefix(c.log[i], "javelin: ") {
 			msg := c.log[i]
-			for strings.HasPrefix(msg, "px0: ") {
-				msg = strings.TrimPrefix(msg, "px0: ")
+			for strings.HasPrefix(msg, "javelin: ") {
+				msg = strings.TrimPrefix(msg, "javelin: ")
 			}
 			return msg
 		}
@@ -385,6 +387,7 @@ func (wb *workbench) routes() {
 	wb.mux.HandleFunc(wb.route("/static/themes.css"), (&Server{}).handleThemes)
 	wb.mux.HandleFunc(wb.route("/api/wb/ping"), wb.handlePing)
 	wb.mux.HandleFunc(wb.route("/api/wb/state"), wb.handleState)
+	wb.mux.HandleFunc(wb.route("/api/wb/progress"), wb.handleProgress)
 	wb.mux.HandleFunc(wb.route("/api/wb/browse"), wb.handleBrowse)
 	wb.mux.HandleFunc(wb.route("/api/wb/complete"), wb.handleComplete)
 	wb.mux.HandleFunc(wb.route("/api/metrics"), wb.handleMetrics)
@@ -494,11 +497,19 @@ func (wb *workbench) run(c *wbChild, it wbItem, forget bool) {
 	cmd := exec.Command(wb.exe, args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
-	ready := make(chan string, 1)
+	ready, alive := make(chan string, 1), make(chan struct{}, 1)
 	out := &lineWriter{fn: func(line string) {
 		if i := strings.Index(line, wbReadyPrefix); i >= 0 {
 			select {
 			case ready <- strings.TrimSpace(line[i+len(wbReadyPrefix):]):
+			default:
+			}
+			return
+		}
+		if msg, ok := strings.CutPrefix(line, wbProgressPrefix); ok {
+			wb.setProgress(c, msg)
+			select {
+			case alive <- struct{}{}:
 			default:
 			}
 			return
@@ -536,9 +547,17 @@ func (wb *workbench) run(c *wbChild, it wbItem, forget bool) {
 		exited <- err
 	}()
 
-	timer := time.NewTimer(wbStartTimeout)
+	patience := wbStartTimeout
+	if it.Kind == "pr" {
+		patience = wbPRTimeout
+	}
+	timer := time.NewTimer(patience)
 	defer timer.Stop()
+waiting:
 	select {
+	case <-alive:
+		timer.Reset(patience)
+		goto waiting
 	case addr := <-ready:
 		target, err := url.Parse("http://" + addr)
 		if err != nil {
@@ -773,6 +792,21 @@ func (wb *workbench) view(it wbItem) wbItemView {
 	}
 	wb.mu.Unlock()
 	return v
+}
+
+// handleProgress says how far a starting workspace is. Unlike its page, it
+// never starts one.
+func (wb *workbench) handleProgress(w http.ResponseWriter, r *http.Request) {
+	if !trustedGet(w, r) {
+		return
+	}
+	state, progress := "stopped", ""
+	wb.mu.Lock()
+	if c := wb.children[r.URL.Query().Get("id")]; c != nil {
+		state, progress = c.state, c.progress
+	}
+	wb.mu.Unlock()
+	writeJSON(w, map[string]string{"state": state, "progress": progress})
 }
 
 func (wb *workbench) handleState(w http.ResponseWriter, r *http.Request) {
@@ -1311,7 +1345,7 @@ func (wb *workbench) handleWorkspace(w http.ResponseWriter, r *http.Request) {
 	wb.mu.Lock()
 	progress := c.progress
 	wb.mu.Unlock()
-	wb.renderHolding(w, holdingPage{Title: itemTitle(it), Self: wb.childBase(id), Progress: progress, Starting: true})
+	wb.renderHolding(w, holdingPage{ID: id, Title: itemTitle(it), PR: it.Kind == "pr", Self: wb.childBase(id), Progress: progress, Starting: true})
 }
 
 func withoutItem(items []wbItem, id string) []wbItem {
@@ -1336,9 +1370,9 @@ func itemTitle(it wbItem) string {
 }
 
 type holdingPage struct {
-	Base, Theme, Title, Error, Retry, Self, Progress string
-	Choose                                           string // workbench URL that asks where the PR's clone is
-	Starting                                         bool
+	ID, Base, Theme, Title, Error, Retry, Self, Progress string
+	Choose                                               string // workbench URL that asks where the PR's clone is
+	PR, Starting                                         bool
 }
 
 var holdingTmpl = template.Must(template.New("holding").Parse(`<!doctype html>
@@ -1347,7 +1381,7 @@ var holdingTmpl = template.Must(template.New("holding").Parse(`<!doctype html>
 <meta charset="utf-8">
 <base href="{{.Base}}">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-{{if .Starting}}<meta http-equiv="refresh" content="1; url={{.Self}}">{{end}}
+{{if .Starting}}<noscript><meta http-equiv="refresh" content="2; url={{.Self}}"></noscript><script src="static/holding.js" defer></script>{{end}}
 <title>{{if .Starting}}Opening…{{else}}Javelin{{end}}</title>
 <link rel="icon" type="image/svg+xml" href="static/icon.svg">
 <link rel="stylesheet" href="static/style.css">
@@ -1355,18 +1389,21 @@ var holdingTmpl = template.Must(template.New("holding").Parse(`<!doctype html>
 <link rel="stylesheet" href="static/workbench.css">
 </head>
 <body class="wb">
-<main class="wb-holding">
+<main class="wb-holding"{{if .Starting}} data-id="{{.ID}}" data-self="{{.Self}}"{{end}}>
   <div class="empty-logo">
     <span class="brand"><img src="static/icon.svg" alt="" width="44" height="44">Javelin</span>
   </div>
   {{if .Starting}}
-  <p class="wb-holding-msg"><span class="wb-spin" aria-hidden="true"></span>Opening <b>{{.Title}}</b>…</p>
-  <p class="wb-faint">{{if .Progress}}{{.Progress}}…{{else}}Pull requests are checked out first; large repositories take a while.{{end}}</p>
+  <p class="wb-holding-msg">Opening <b>{{.Title}}</b></p>
+  <progress id="wb-hold-bar" class="wb-hold-bar" max="100" aria-label="Progress"></progress>
+  <p class="wb-hold-line"><span id="wb-hold-text">{{if .Progress}}{{.Progress}}{{else}}Starting…{{end}}</span><span id="wb-hold-time" class="wb-faint"></span></p>
+  {{if .PR}}<p class="wb-faint">A large repository can take several minutes the first time. You can use other tabs meanwhile; closing this one cancels it.</p>{{end}}
+  <p class="wb-holding-actions"><button id="wb-hold-cancel" type="button" class="wb-btn">Cancel</button></p>
   {{else}}
   <p class="wb-holding-msg">Could not open <b>{{.Title}}</b></p>
   <pre class="wb-error">{{.Error}}</pre>
   {{end}}
-  <p class="wb-holding-actions">{{if .Retry}}<a class="wb-btn wb-primary" href="{{.Retry}}">Retry</a>{{end}}{{if .Choose}}<a class="wb-btn wb-primary" href="{{.Choose}}">Choose a clone</a>{{end}}<a class="wb-btn" href="{{.Base}}">Back to workbench</a></p>
+  {{if not .Starting}}<p class="wb-holding-actions">{{if .Retry}}<a class="wb-btn wb-primary" href="{{.Retry}}">Retry</a>{{end}}{{if .Choose}}<a class="wb-btn wb-primary" href="{{.Choose}}">Choose a clone</a>{{end}}<a class="wb-btn" href="{{.Base}}">Back to projects</a></p>{{end}}
 </main>
 </body>
 </html>
@@ -1653,7 +1690,6 @@ func (wb *workbench) makeClone(c *wbChild, it wbItem) (string, error) {
 		return "", fmt.Errorf("not a pull request URL: %s", it.URL)
 	}
 	token, _ := provider.ResolveToken(settings.Read(), pt)
-	wb.setProgress(c, fmt.Sprintf("Cloning %s into %s (once; later pull requests reuse it)", it.Repo, tildePath(dest)))
 
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return "", err
@@ -1665,8 +1701,10 @@ func (wb *workbench) makeClone(c *wbChild, it wbItem) (string, error) {
 	}
 	defer os.RemoveAll(tmp)
 	auth := provider.GitAuth(pt, token)
-	cmd := gitAuthCmd(auth, "clone", "--filter=blob:none", "--no-checkout", provider.CloneURL(pt), tmp)
-	if out, err := runCtx(c.ctx, cmd); err != nil {
+	what := "Downloading the history of " + it.Repo + " (only this once)"
+	wb.setProgress(c, what)
+	cmd := gitAuthCmd(auth, "clone", "--progress", "--filter=blob:none", "--no-checkout", provider.CloneURL(pt), tmp)
+	if out, err := runGit(c.ctx, cmd, what, func(s string) { wb.setProgress(c, s) }); err != nil {
 		return "", fmt.Errorf("git clone %s: %w: %s", it.Repo, err, auth.redact(strings.TrimSpace(string(out))))
 	}
 	os.RemoveAll(dest) // a broken earlier attempt
@@ -1675,25 +1713,6 @@ func (wb *workbench) makeClone(c *wbChild, it wbItem) (string, error) {
 	}
 	wb.rememberClone(it.Repo, dest)
 	return dest, nil
-}
-
-// runCtx runs cmd and kills it if ctx ends first.
-func runCtx(ctx context.Context, cmd *exec.Cmd) ([]byte, error) {
-	var out strings.Builder
-	cmd.Stdout, cmd.Stderr = &out, &out
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
-	select {
-	case err := <-done:
-		return []byte(out.String()), err
-	case <-ctx.Done():
-		cmd.Process.Kill()
-		<-done
-		return []byte(out.String()), ctx.Err()
-	}
 }
 
 func tildePath(p string) string {

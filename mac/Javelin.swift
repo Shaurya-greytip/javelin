@@ -1,4 +1,4 @@
-// A native window around the px0 workbench: it starts the bundled px0 and shows
+// A native window around the workbench: it starts the bundled javelin and shows
 // it in the system web view, so there is no browser engine to ship.
 import Cocoa
 import WebKit
@@ -40,7 +40,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
 
     func start() {
         let out = Pipe()
-        server.executableURL = Bundle.main.url(forResource: "px0", withExtension: nil)
+        server.executableURL = Bundle.main.url(forResource: "javelin", withExtension: nil)
         server.arguments = ["-desktop"]
         server.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
         server.standardInput = hold
@@ -48,16 +48,17 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         server.terminationHandler = { _ in DispatchQueue.main.async { self.fail("Javelin stopped unexpectedly.") } }
         do { try server.run() } catch { return fail(error.localizedDescription) }
         DispatchQueue.global().async {
+            let ready = "javelin-ready "
             var text = ""
             var found = false
-            while true { // keep reading, so px0 never blocks on a full pipe
+            while true { // keep reading, so it never blocks on a full pipe
                 let d = out.fileHandleForReading.availableData
                 if d.isEmpty { return }
                 if found { continue }
                 text += String(decoding: d, as: UTF8.self)
-                for line in text.components(separatedBy: "\n").dropLast() where line.hasPrefix("px0-ready ") {
+                for line in text.components(separatedBy: "\n").dropLast() where line.hasPrefix(ready) {
                     found = true
-                    guard let url = URL(string: String(line.dropFirst(10))) else { continue }
+                    guard let url = URL(string: String(line.dropFirst(ready.count))) else { continue }
                     DispatchQueue.main.async {
                         self.origin = "http://\(url.host ?? ""):\(url.port ?? 0)/"
                         self.web.load(URLRequest(url: url))

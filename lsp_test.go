@@ -189,7 +189,7 @@ func TestLSPCloseDoc(t *testing.T) {
 
 // A crashed client is replaced by a fresh spawn, a bounded number of times.
 func TestCrashedServerIsRespawned(t *testing.T) {
-	def := lspServerDef{Name: "gone", Cmd: []string{"px0-test-no-such-language-server"}, Exts: []string{".go"}}
+	def := lspServerDef{Name: "gone", Cmd: []string{"javelin-test-no-such-language-server"}, Exts: []string{".go"}}
 	dead := func() *lspClient {
 		c := newLSPClient(def, t.TempDir())
 		c.fail(errors.New("gone exited"))
@@ -404,7 +404,7 @@ func TestLocalPost(t *testing.T) {
 // A binary outside PATH is still found in one of the extra folders.
 func TestLookPathInExtraDir(t *testing.T) {
 	dir := t.TempDir()
-	name := "px0-test-fake-language-server"
+	name := "javelin-test-fake-language-server"
 	file := name
 	if runtime.GOOS == "windows" {
 		file += ".exe"
@@ -448,7 +448,7 @@ func TestInstallRefusals(t *testing.T) {
 		t.Error("Install with language servers disabled succeeded")
 	}
 	m := &lspManager{enabled: true}
-	if _, err := m.Install("px0-no-such-server", 0); err == nil {
+	if _, err := m.Install("javelin-no-such-server", 0); err == nil {
 		t.Error("Install of an unknown server succeeded")
 	}
 	if _, err := m.Install("gopls", 99); err == nil {

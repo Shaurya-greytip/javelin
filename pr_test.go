@@ -184,8 +184,8 @@ func TestPRSessionCloseRefCleanup(t *testing.T) {
 	run("config", "user.email", "test@test.local")
 	run("commit", "--allow-empty", "-m", "initial")
 
-	run("update-ref", "refs/px0/pr/99", "HEAD")
-	run("update-ref", "refs/px0/base/99", "HEAD")
+	run("update-ref", "refs/javelin/pr/99", "HEAD")
+	run("update-ref", "refs/javelin/base/99", "HEAD")
 
 	tmpWT := t.TempDir()
 	p := &prSession{
@@ -195,13 +195,13 @@ func TestPRSessionCloseRefCleanup(t *testing.T) {
 	}
 	p.Close()
 
-	checkRef := exec.Command("git", "-C", root, "rev-parse", "--verify", "refs/px0/pr/99")
+	checkRef := exec.Command("git", "-C", root, "rev-parse", "--verify", "refs/javelin/pr/99")
 	if err := checkRef.Run(); err == nil {
-		t.Errorf("refs/px0/pr/99 was not deleted on Close")
+		t.Errorf("refs/javelin/pr/99 was not deleted on Close")
 	}
-	checkBase := exec.Command("git", "-C", root, "rev-parse", "--verify", "refs/px0/base/99")
+	checkBase := exec.Command("git", "-C", root, "rev-parse", "--verify", "refs/javelin/base/99")
 	if err := checkBase.Run(); err == nil {
-		t.Errorf("refs/px0/base/99 was not deleted on Close")
+		t.Errorf("refs/javelin/base/99 was not deleted on Close")
 	}
 }
 
@@ -249,9 +249,9 @@ func TestPRSessionPullFastForwardAndDiverge(t *testing.T) {
 	gitTestRun(t, srcRepo, "checkout", "-q", "main")
 
 	// Check out the PR into a worktree, same as checkoutPR does.
-	gitTestRun(t, srcRepo, "fetch", "--no-tags", "origin", "refs/pull/99/head:refs/px0/pr/99")
+	gitTestRun(t, srcRepo, "fetch", "--no-tags", "origin", "refs/pull/99/head:refs/javelin/pr/99")
 	worktree := filepath.Join(base, "wt")
-	gitTestRun(t, srcRepo, "worktree", "add", "--detach", worktree, "refs/px0/pr/99")
+	gitTestRun(t, srcRepo, "worktree", "add", "--detach", worktree, "refs/javelin/pr/99")
 
 	p := &prSession{
 		worktree: worktree,
@@ -869,9 +869,9 @@ func TestMergeMessagePrompt(t *testing.T) {
 }
 
 func TestGitSyncPromptPR(t *testing.T) {
-	st := gitSyncState{PR: 9, Branch: "feat", Upstream: "main", Ahead: 2, Behind: 5, ontoRef: "refs/px0/base/9"}
+	st := gitSyncState{PR: 9, Branch: "feat", Upstream: "main", Ahead: 2, Behind: 5, ontoRef: "refs/javelin/base/9"}
 	p := gitSyncPrompt("rebase", st)
-	for _, want := range []string{"Pull request #9", "git rebase refs/px0/base/9", "do not run git fetch", "do not push"} {
+	for _, want := range []string{"Pull request #9", "git rebase refs/javelin/base/9", "do not run git fetch", "do not push"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("rebase prompt missing %q:\n%s", want, p)
 		}
@@ -879,7 +879,7 @@ func TestGitSyncPromptPR(t *testing.T) {
 	if strings.Contains(p, "git fetch refs") {
 		t.Errorf("prompt asks the harness to fetch:\n%s", p)
 	}
-	if p := gitSyncPrompt("merge", st); !strings.Contains(p, `Merge branch 'main' into feat`) || !strings.Contains(p, "refs/px0/base/9") {
+	if p := gitSyncPrompt("merge", st); !strings.Contains(p, `Merge branch 'main' into feat`) || !strings.Contains(p, "refs/javelin/base/9") {
 		t.Errorf("merge prompt:\n%s", p)
 	}
 }

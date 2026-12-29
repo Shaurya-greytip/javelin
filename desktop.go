@@ -29,11 +29,11 @@ func useLoginPath() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, sh, "-ilc", `printf '\n__PX0__%s\n%s' "$PATH" "$JAVA_HOME"`)
+	cmd := exec.CommandContext(ctx, sh, "-ilc", `printf '\n__JAVELIN__%s\n%s' "$PATH" "$JAVA_HOME"`)
 	ownGroup(cmd) // an interactive shell must not touch our terminal
 	cmd.WaitDelay = time.Second
 	out, err := cmd.Output()
-	_, found, ok := strings.Cut(string(out), "__PX0__")
+	_, found, ok := strings.Cut(string(out), "__JAVELIN__")
 	if err != nil || !ok {
 		return
 	}

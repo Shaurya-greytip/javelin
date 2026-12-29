@@ -157,9 +157,9 @@ func TestLineWriterSplitsLinesAndSpinnerFrames(t *testing.T) {
 	var got []string
 	lw := &lineWriter{fn: func(s string) { got = append(got, s) }}
 	io.WriteString(lw, "one\r\ntw")
-	io.WriteString(lw, "o\n⠋ Cloning\r⠙ Cloning\rpx0-ready 127.0.0.1:1\nlast")
+	io.WriteString(lw, "o\n⠋ Cloning\r⠙ Cloning\rjavelin-ready 127.0.0.1:1\nlast")
 	lw.Flush()
-	want := []string{"one", "two", "px0-ready 127.0.0.1:1", "last"}
+	want := []string{"one", "two", "javelin-ready 127.0.0.1:1", "last"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("got %q", got)
 	}
@@ -356,7 +356,7 @@ func TestWorkbenchForgetsNewItemThatFails(t *testing.T) {
 	newTestStore(t)
 	dir := t.TempDir()
 	exe := filepath.Join(dir, "fake-px0")
-	os.WriteFile(exe, []byte("#!/bin/sh\necho 'px0: px0: github: fetch PR #9: 404 Not Found' >&2\nexit 1\n"), 0o755)
+	os.WriteFile(exe, []byte("#!/bin/sh\necho 'javelin: javelin: github: fetch PR #9: 404 Not Found' >&2\nexit 1\n"), 0o755)
 	wb := newWorkbench("/", dir, exe, nil)
 	defer wb.Close()
 
@@ -693,14 +693,14 @@ func TestClosedOutputDoesNotKill(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("no SIGPIPE")
 	}
-	if os.Getenv("PX0_TEST_CLOSED_OUTPUT") != "" {
+	if os.Getenv("JAVELIN_TEST_CLOSED_OUTPUT") != "" {
 		surviveClosedOutput()
 		io.Copy(io.Discard, os.Stdin)
 		fmt.Print("\r")
 		os.Exit(7)
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestClosedOutputDoesNotKill$")
-	cmd.Env = append(os.Environ(), "PX0_TEST_CLOSED_OUTPUT=1")
+	cmd.Env = append(os.Environ(), "JAVELIN_TEST_CLOSED_OUTPUT=1")
 	in, _ := cmd.StdinPipe()
 	out, _ := cmd.StdoutPipe()
 	if err := cmd.Start(); err != nil {

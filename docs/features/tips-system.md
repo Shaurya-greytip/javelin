@@ -11,7 +11,7 @@ Unlike heavy IDEs that display large intrusive modals on startup, Javelin shows 
 - **Non-Intrusive Floating Widget**: Appears gently in the bottom-right corner after an initial delay (~1.8 seconds), presenting one tip at a time with previous/next navigation and automatic progression.
 - **Dedicated Tips Section in IDE**: An inspector tab labeled **Tips** (`#pane-right-tips`) displays all available tips in a searchable, filterable list directly alongside your code.
 - **Left Bottom Bar Help Button**: The `#btn-help` button in the sidebar footer (`side-foot`) navigates directly to the Tips section in the inspector.
-- **Built In**: Tips come from `web/src/tips-util.js` and need no network. px0 also tries to load newer ones from its own site, but the page's security policy blocks that request, so only the built-in tips are shown.
+- **Built In**: Tips come from `web/src/tips-util.js` and need no network. Javelin also tries to load newer ones from its own site, but the page's security policy blocks that request, so only the built-in tips are shown.
 - **Permanent Dismissal**: Users can permanently hide the floating tip popups at any time via the "Don't show tips" button, the inspector checkbox, or the `tips.enabled` preference in Settings (`Cmd/Ctrl+,`).
 
 ---

@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	defaultRepo       = "px0-ai/px0"
+	defaultRepo       = "Shauryapst/javelin"
 	updateCheckPeriod = 24 * time.Hour
 )
 
@@ -42,22 +42,22 @@ type updateState struct {
 }
 
 func getRepoName() string {
-	if r := os.Getenv("PX0_REPO"); r != "" {
+	if r := os.Getenv("JAVELIN_REPO"); r != "" {
 		return r
 	}
 	return defaultRepo
 }
 
 func stateFilePath() string {
-	// Respect XDG_STATE_HOME or fallback to ~/.local/state/px0 or ~/.px0
+	// Respect XDG_STATE_HOME or fallback to ~/.javelin
 	if xdg := os.Getenv("XDG_STATE_HOME"); xdg != "" {
-		return filepath.Join(xdg, "px0", "update_check.json")
+		return filepath.Join(xdg, "javelin", "update_check.json")
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return filepath.Join(os.TempDir(), "px0_update_check.json")
+		return filepath.Join(os.TempDir(), "javelin_update_check.json")
 	}
-	return filepath.Join(home, ".px0", "update_check.json")
+	return filepath.Join(home, ".javelin", "update_check.json")
 }
 
 func readUpdateState() (*updateState, error) {
@@ -125,7 +125,7 @@ func compareSemver(v1, v2 string) int {
 
 // fetchLatestRelease queries the GitHub API or release redirect for the latest version.
 func fetchLatestRelease(repo string) (*githubRelease, error) {
-	apiURL := os.Getenv("PX0_UPDATE_URL")
+	apiURL := os.Getenv("JAVELIN_UPDATE_URL")
 	if apiURL == "" {
 		apiURL = fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", repo)
 	}
@@ -135,7 +135,7 @@ func fetchLatestRelease(repo string) (*githubRelease, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "px0-updater")
+	req.Header.Set("User-Agent", "javelin-updater")
 	req.Header.Set("Accept", "application/vnd.github.v3+json")
 
 	resp, err := client.Do(req)
@@ -261,7 +261,7 @@ func AutoUpdate(currentVersion string) {
 
 	if latestVer == "" || compareSemver(latestVer, currentVersion) <= 0 {
 		if ui.Verbose {
-			ui.Status("ok", fmt.Sprintf("px0 is up to date (v%s)", currentVersion), "", 0, os.Stdout)
+			ui.Status("ok", fmt.Sprintf("Javelin is up to date (v%s)", currentVersion), "", 0, os.Stdout)
 		}
 		return
 	}
@@ -277,7 +277,7 @@ func AutoUpdate(currentVersion string) {
 		latestVer = strings.TrimPrefix(rel.TagName, "v")
 		if compareSemver(latestVer, currentVersion) <= 0 {
 			if ui.Verbose {
-				ui.Status("ok", fmt.Sprintf("px0 is up to date (v%s)", currentVersion), "", 0, os.Stdout)
+				ui.Status("ok", fmt.Sprintf("Javelin is up to date (v%s)", currentVersion), "", 0, os.Stdout)
 			}
 			return
 		}
@@ -292,7 +292,7 @@ func AutoUpdate(currentVersion string) {
 		return
 	}
 
-	ui.Status("step", fmt.Sprintf("updating px0 v%s -> v%s...", currentVersion, latestVer), "pass -no-update to skip", 0, os.Stdout)
+	ui.Status("step", fmt.Sprintf("updating Javelin v%s -> v%s...", currentVersion, latestVer), "pass -no-update to skip", 0, os.Stdout)
 
 	if err := installUpdate(rel, latestVer, execPath); err != nil {
 		ui.Status("warn", fmt.Sprintf("auto-update failed: %v", err), "continuing with current version", 0, os.Stderr)
@@ -301,7 +301,7 @@ func AutoUpdate(currentVersion string) {
 
 	writeUpdateState(&updateState{LastChecked: time.Now(), LatestVer: latestVer})
 
-	ui.Status("ok", fmt.Sprintf("px0 has been updated to v%s", latestVer), "restart px0 to see the latest changes", 0, os.Stdout)
+	ui.Status("ok", fmt.Sprintf("Javelin has been updated to v%s", latestVer), "restart Javelin to see the latest changes", 0, os.Stdout)
 }
 
 // RunSelfUpdate implements px0 --update.
@@ -316,7 +316,7 @@ func RunSelfUpdate(currentVer string) error {
 
 	latestVer := strings.TrimPrefix(rel.TagName, "v")
 	if compareSemver(latestVer, currentVer) <= 0 {
-		ui.Status("ok", fmt.Sprintf("px0 is already up to date (v%s)", currentVer), "", 0, os.Stdout)
+		ui.Status("ok", fmt.Sprintf("Javelin is already up to date (v%s)", currentVer), "", 0, os.Stdout)
 		return nil
 	}
 
@@ -341,7 +341,7 @@ func RunSelfUpdate(currentVer string) error {
 		LatestVer:   latestVer,
 	})
 
-	ui.Status("ok", fmt.Sprintf("px0 successfully updated to v%s at %s", latestVer, execPath), "", 0, os.Stdout)
+	ui.Status("ok", fmt.Sprintf("Javelin successfully updated to v%s at %s", latestVer, execPath), "", 0, os.Stdout)
 	return nil
 }
 
@@ -353,7 +353,7 @@ func installUpdate(rel *githubRelease, latestVer, execPath string) error {
 	if runtime.GOOS == "windows" {
 		ext = ".exe"
 	}
-	expectedAsset := fmt.Sprintf("px0-%s-%s-%s%s", latestVer, runtime.GOOS, runtime.GOARCH, ext)
+	expectedAsset := fmt.Sprintf("javelin-%s-%s-%s%s", latestVer, runtime.GOOS, runtime.GOARCH, ext)
 
 	var downloadURL, checksumURL string
 	for _, asset := range rel.Assets {
@@ -376,14 +376,14 @@ func installUpdate(rel *githubRelease, latestVer, execPath string) error {
 
 	// Download to temporary file in the same directory as the executable (for atomic rename)
 	dir := filepath.Dir(execPath)
-	tmpFile, err := os.CreateTemp(dir, "px0-update-*")
+	tmpFile, err := os.CreateTemp(dir, "javelin-update-*")
 	if err != nil {
 		// If directory is not writable, warn user about permissions
 		if os.IsPermission(err) {
-			return fmt.Errorf("permission denied writing to %s. Try running with 'sudo px0 --update'", dir)
+			return fmt.Errorf("permission denied writing to %s. Try running with 'sudo javelin --update'", dir)
 		}
 		// Try temp directory as fallback
-		tmpFile, err = os.CreateTemp("", "px0-update-*")
+		tmpFile, err = os.CreateTemp("", "javelin-update-*")
 		if err != nil {
 			return fmt.Errorf("could not create temporary file: %w", err)
 		}
@@ -430,7 +430,7 @@ func installUpdate(rel *githubRelease, latestVer, execPath string) error {
 			// If cross-device link error, copy instead
 			if err := copyOrMove(tmpPath, execPath); err != nil {
 				if os.IsPermission(err) {
-					return fmt.Errorf("permission denied replacing %s. Try running with 'sudo px0 --update'", execPath)
+					return fmt.Errorf("permission denied replacing %s. Try running with 'sudo javelin --update'", execPath)
 				}
 				return fmt.Errorf("failed to replace binary %s: %w", execPath, err)
 			}
@@ -449,7 +449,7 @@ func copyOrMove(src, dst string) error {
 
 	// Write to temporary file in target directory first
 	dir := filepath.Dir(dst)
-	tmp, err := os.CreateTemp(dir, "px0-replace-*")
+	tmp, err := os.CreateTemp(dir, "javelin-replace-*")
 	if err != nil {
 		return err
 	}

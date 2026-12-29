@@ -41,7 +41,7 @@ import (
 )
 
 //go:embed web/index.html web/icon.svg web/style.css web/themes web/vendor
-//go:embed web/workbench.html web/workbench.css web/workbench.js
+//go:embed web/workbench.html web/workbench.css web/workbench.js web/holding.js
 //go:embed web/app.js
 var embedded embed.FS
 
@@ -798,12 +798,12 @@ var (
 
 func vendorCacheDir() string {
 	if c := os.Getenv("XDG_CACHE_HOME"); c != "" {
-		return filepath.Join(c, "px0", "vendor")
+		return filepath.Join(c, "javelin", "vendor")
 	}
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		return filepath.Join(home, ".px0", "cache", "vendor")
+		return filepath.Join(home, ".javelin", "cache", "vendor")
 	}
-	return filepath.Join(os.TempDir(), "px0-cache", "vendor")
+	return filepath.Join(os.TempDir(), "javelin-cache", "vendor")
 }
 
 type memGzFile struct {
@@ -3022,16 +3022,16 @@ type WorkspaceSession struct {
 	Drafts   []prComment  `json:"drafts,omitempty"`
 }
 
-// sessionDir returns the directory holding session files: XDG_STATE_HOME/px0/sessions
-// if available, falling back to ~/.px0/sessions or os.TempDir()/px0-sessions.
+// sessionDir returns the directory holding session files: XDG_STATE_HOME/javelin/sessions
+// if available, falling back to ~/.javelin/sessions or os.TempDir()/javelin-sessions.
 func sessionDir() string {
 	if xdg := os.Getenv("XDG_STATE_HOME"); xdg != "" {
-		return filepath.Join(xdg, "px0", "sessions")
+		return filepath.Join(xdg, "javelin", "sessions")
 	}
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		return filepath.Join(home, ".px0", "sessions")
+		return filepath.Join(home, ".javelin", "sessions")
 	}
-	return filepath.Join(os.TempDir(), "px0-sessions")
+	return filepath.Join(os.TempDir(), "javelin-sessions")
 }
 
 // sessionFilePath returns the path to the JSON file where workspace session state is saved.
