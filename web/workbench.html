@@ -67,7 +67,7 @@
             <span id="wb-recent-h">Projects</span>
             <span class="panel-actions">
               <button id="wb-cwd" type="button" class="wb-link" hidden></button>
-              <button id="wb-add" type="button" class="wb-link" title="List every Maven and Gradle project in a folder, without opening them">Add projects…</button>
+              <button id="wb-add" type="button" class="wb-link" title="List every Maven, Gradle and sbt project in a folder, without opening them">Add projects…</button>
               <button id="wb-pick" type="button" class="wb-link">Open…</button>
             </span>
           </header>
@@ -107,7 +107,7 @@
               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
             </button>
             <span id="wb-path" class="wb-path"></span>
-            <button id="wb-add-here" type="button" class="wb-btn" title="List the Maven and Gradle projects in this folder, without opening them">Add projects</button>
+            <button id="wb-add-here" type="button" class="wb-btn" title="List the Maven, Gradle and sbt projects in this folder, without opening them">Add projects</button>
             <button id="wb-open-here" type="button" class="wb-btn wb-primary">Open this folder</button>
           </div>
           <ul id="wb-dirs" class="wb-list wb-dirs"></ul>
@@ -151,11 +151,36 @@
     <span id="wb-log-h"></span>
     <span class="panel-actions">
       <a id="wb-log-visit" class="wb-btn" target="_blank" rel="noopener" hidden>Visit</a>
+      <button id="wb-log-settings" type="button" class="wb-btn">Run settings…</button>
       <button id="wb-log-run" type="button" class="wb-btn"></button>
     </span>
   </header>
   <pre id="wb-log-text" tabindex="0"></pre>
 </section>
+
+<!-- How to run a project (workbenchrun.js). -->
+<dialog id="wb-run" class="wb-run" aria-labelledby="wb-run-h">
+  <form id="wb-run-form" autocomplete="off">
+    <h2 id="wb-run-h"></h2>
+    <p id="wb-run-path" class="wb-faint"></p>
+    <p id="wb-run-msg" class="wb-msg" role="status" hidden></p>
+    <label for="wb-run-command">Run command</label>
+    <div class="wb-field"><input id="wb-run-command" type="text" spellcheck="false" autocapitalize="off"></div>
+    <p class="wb-faint">Type it as you would in a terminal, with any options. Leave it empty to let Javelin choose.</p>
+    <div id="wb-run-found" class="wb-run-found"><span class="wb-faint">Found in this project:</span> <span id="wb-run-ideas"></span></div>
+    <label for="wb-run-stop">Stop command <span class="wb-faint">(optional)</span></label>
+    <div class="wb-field"><input id="wb-run-stop" type="text" spellcheck="false" autocapitalize="off" placeholder="./start.sh stop"></div>
+    <p class="wb-faint">Needed if the app keeps running after the run command ends.</p>
+    <label for="wb-run-port">Port <span class="wb-faint">(optional)</span></label>
+    <div class="wb-field wb-run-port"><input id="wb-run-port" type="text" inputmode="numeric" placeholder="8080"></div>
+    <p class="wb-faint">Tells Javelin when the app is up. Usually found by itself.</p>
+    <p class="wb-run-actions">
+      <button id="wb-run-cancel" type="button" class="wb-btn">Cancel</button>
+      <button type="submit" class="wb-btn">Save</button>
+      <button id="wb-run-start" type="submit" class="wb-btn wb-primary">Save and start</button>
+    </p>
+  </form>
+</dialog>
 <div id="metrics-menu" role="menu" hidden></div>
 <ul id="wb-theme-menu" class="wb-menu" role="listbox" aria-label="Themes" hidden></ul>
 <div id="toast" hidden></div>

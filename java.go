@@ -42,7 +42,7 @@ const (
 	jdtlsName = "jdtls"
 	// javaImportWait is how long a request waits for an import in progress
 	// before giving up, so the UI can fall back to the text index.
-	javaImportWait = 1500 * time.Millisecond
+	javaImportWait = 400 * time.Millisecond
 	// Restarting jdtls means re-reading the whole workspace, so it is kept far
 	// longer than servers that start instantly.
 	javaMaxIdle = 2 * time.Hour

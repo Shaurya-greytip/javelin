@@ -30,7 +30,7 @@ If you used an earlier version, your settings and projects are copied from `~/.p
 
 ## Use
 
-Click **Open…** and choose a project folder. **Add projects…** lists every Maven and Gradle project in a folder at once.
+Click **Open…** and choose a project folder. **Add projects…** lists every Maven, Gradle and sbt project in a folder at once. To run a project with your own command, such as `./cougar.sh start`, click **⚙** in its row.
 
 | Go to | Shortcut |
 | :--- | :--- |

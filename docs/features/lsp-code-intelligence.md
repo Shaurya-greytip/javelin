@@ -78,6 +78,8 @@ Javelin remembers the failure, so the project opens straight in source-only mode
 
 - **JDK:** Gradle runs on the newest installed JDK that the project's Gradle version supports. Javelin looks in `JAVA_HOME`, SDKMAN, Gradle's own JDKs, Homebrew and the system's usual folders.
 - **Lombok:** Javelin uses the newest Lombok in your Maven or Gradle cache. To choose the version yourself, save it as `~/.javelin/java/lombok.jar`.
+- **While it loads:** the first time you open a project, reading its build can take a minute or two. Go to Definition works meanwhile for your own code, repositories and Lombok getters included. Implementations, super methods, hierarchies and library code need the load to finish.
+- **Open the project, not the folder above it.** A folder that holds many projects is loaded as one, which is slower and less exact.
 - **Files:** indexes, library sources and project descriptions are kept in `~/.javelin/java/`, never in your repository.
 
 --- | :--- |

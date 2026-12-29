@@ -7,6 +7,7 @@ import { $, esc } from './state.js';
 import { listThemes, currentTheme, setTheme, getStoredTheme, chooseThemePreference } from './theme.js';
 import { showMetrics, initMetricsMenu } from './metricsview.js';
 import { openTab, showProjects, syncTabs, initWorkbenchTabs } from './workbenchtabs.js';
+import { initRunSettings, openRunSettings } from './workbenchrun.js';
 import { initServices, tickServices } from './workbenchservices.js';
 
 const req = async (path, body) => {
@@ -231,7 +232,8 @@ function rowHtml(it) {
       ${app.state === 'stopped' ? '' : `<span class="wb-state ${esc(app.state)}" title="${esc(app.error || 'app ' + app.state)}">${esc(live && app.port ? ':' + app.port : 'app ' + app.state)}</span>`}
       ${app.state === 'running' && app.port ? '<button type="button" class="wb-btn" data-act="app-visit" title="Open the running app in a new tab">Visit</button>' : ''}
       ${app.state === 'stopped' ? '' : '<button type="button" class="wb-btn" data-act="app-log">Log</button>'}
-      <button type="button" class="wb-btn" data-act="${live ? 'app-stop' : 'app-start'}" title="${live ? 'Stop the app' : 'Run the app without opening the project'}">${live ? 'Stop' : 'Start'}</button>
+      ${app.setup ? '<button type="button" class="wb-btn" data-act="app-settings" title="Say which command runs this project">Set up run</button>' : `<button type="button" class="wb-btn" data-act="app-settings" title="Run settings" aria-label="Run settings">⚙</button>
+      <button type="button" class="wb-btn" data-act="${live ? 'app-stop' : 'app-start'}" title="${live ? 'Stop the app' : 'Run the app without opening the project'}">${live ? 'Stop' : 'Start'}</button>`}
     </span>`;
   return `<li><a class="wb-row" href="${esc(it.href)}" data-id="${esc(it.id)}">
     <span class="wb-ico${pr ? ' pr' : ''}">${pr ? ICON_PR : ICON_DIR}</span>
@@ -276,7 +278,8 @@ async function refresh() {
   if (tabsReady) syncTabs();
   else {
     tabsReady = true;
-    initWorkbenchTabs({ req, items: () => state.items, runApp, refresh });
+    initWorkbenchTabs({ req, items: () => state.items, runApp, refresh, runSettings: openRunSettings });
+    initRunSettings({ req, refresh, runApp });
   }
   $('#st-ver').textContent = state.version ? 'v' + state.version : '';
   const cwd = $('#wb-cwd');
@@ -287,17 +290,20 @@ async function refresh() {
 
 let tabsReady = false;
 
-async function runApp(id, start, btn) {
+async function runApp(id, start, btn = null) {
   msg('');
-  btn.disabled = true;
-  btn.textContent = start ? 'Starting…' : 'Stopping…';
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = start ? 'Starting…' : 'Stopping…';
+  }
   try {
-    await req('api/wb/app/' + (start ? 'start' : 'stop'), { id });
+    const r = await req('api/wb/app/' + (start ? 'start' : 'stop'), { id });
+    if (r.needCommand) await openRunSettings(id, r.why);
   } catch (e) {
     msg(e.message);
     if ($('#wb-app').hidden) alert(e.message);
   }
-  btn.disabled = false;
+  if (btn) btn.disabled = false;
   lastSig = ''; // redraw the button even when nothing changed
   await refresh();
 }
@@ -445,6 +451,7 @@ $('#wb-recent').addEventListener('click', async e => {
     else if (btn.dataset.act === 'remove') { await req('api/wb/remove', { id }); }
     else if (btn.dataset.act === 'app-start') await runApp(id, true, btn);
     else if (btn.dataset.act === 'app-stop') await runApp(id, false, btn);
+    else if (btn.dataset.act === 'app-settings') await openRunSettings(id);
     else if (btn.dataset.act === 'app-log') openTab(id, 'app');
     else if (btn.dataset.act === 'app-visit') window.open(`http://localhost:${it.app.port}/`, '_blank', 'noopener');
   } catch (err) {

@@ -1,8 +1,9 @@
 package main
 
-// Running apps from the workbench: a Maven or Gradle Spring Boot project in
-// the list can be started and stopped, and its log read, without opening the
-// workspace. The app belongs to the workbench: it stops when px0 does.
+// Running apps from the workbench: a project in the list can be started and
+// stopped, and its log read, without opening the workspace. The app belongs to
+// the workbench: it stops when px0 does. What to run is worked out here for
+// Spring Boot and sbt; workbench_command.go runs it, or the user's own command.
 
 import (
 	"errors"
@@ -32,17 +33,27 @@ type wbApp struct {
 	err     string
 	port    int
 	started time.Time
-	halted  bool // stopped on request, so its exit status is no failure
 	cmd     *exec.Cmd
 	done    chan struct{}
 	log     []string
 	dropped int // lines already trimmed from the front of log
+
+	// See workbench_command.go.
+	set       wbRun // what the user chose for this project, if anything
+	custom    bool  // runs the user's own command
+	slow      bool  // compiles first, so being alive does not mean being up
+	debugPort int   // a debugger's port, which is not the app's
+	halted    bool  // stopped on request, so its exit status is no failure
+	stopping  bool  // the stop command is still running
+	exited    bool  // the command itself ended; the app may live on without it
 }
 
 type wbAppView struct {
 	State string `json:"state"`
 	Error string `json:"error,omitempty"`
 	Port  int    `json:"port,omitempty"`
+	// Setup is set when Javelin does not know what to run here.
+	Setup bool `json:"setup,omitempty"`
 }
 
 // wbApps holds the apps by workspace id.
@@ -63,15 +74,15 @@ func (a *wbApps) view(it wbItem) *wbAppView {
 	if runs == nil && !guarded(it.Path) {
 		runs = canRun(it)
 	}
-	// Unknown counts as yes: starting it says what is missing.
-	if it.Kind == "dir" && (runs == nil || *runs) {
-		return &wbAppView{State: "stopped"}
+	if it.Kind != "dir" {
+		return nil
 	}
-	return nil
+	// Unknown counts as yes: starting it says what is missing.
+	return &wbAppView{State: "stopped", Setup: runs != nil && !*runs && it.Run.command() == ""}
 }
 
 func canRun(it wbItem) *bool {
-	ok := it.Kind == "dir" && hasBuildFile(it.Path)
+	ok := it.Kind == "dir" && (hasBuildFile(it.Path) || exists(it.Path, "build.sbt"))
 	return &ok
 }
 
@@ -86,45 +97,37 @@ func (a *wbApps) start(it wbItem) error {
 	if app := a.byID[it.ID]; app != nil && app.active() {
 		return nil
 	}
-	cmd, err := runCommand(it.Path)
-	if err != nil {
+	app := &wbApp{state: "starting", started: time.Now(), done: make(chan struct{})}
+	if it.Run != nil {
+		app.set = *it.Run
+	}
+	if p := app.set.Port; p != 0 && portOpen(p) {
+		return fmt.Errorf("something is already running on port %d; stop it first", p)
+	}
+	var err error
+	if app.set.Command != "" {
+		app.custom = true
+		app.slow = sbtCommand.MatchString(app.set.Command)
+		app.cmd = shellCommand(app.set.Command)
+		app.cmd.Dir, app.cmd.Env = it.Path, os.Environ()
+	} else if app.cmd, err = runCommand(it.Path); err != nil {
 		return err
+	} else {
+		app.slow = filepath.Base(app.cmd.Path) == "sbt"
 	}
-	app := &wbApp{state: "starting", started: time.Now(), cmd: cmd, done: make(chan struct{})}
-	add := func(line string) {
-		a.mu.Lock()
-		defer a.mu.Unlock()
-		app.add(line)
-	}
-	app.add("$ " + strings.Join(cmd.Args, " "))
-	out := &lineWriter{fn: add}
-	cmd.Stdout, cmd.Stderr = out, out
-	cmd.WaitDelay = wbStopGrace
-	ownGroup(cmd)
-	if err := cmd.Start(); err != nil {
+	if err := a.launch(app); err != nil {
 		return err
 	}
 	a.byID[it.ID] = app
-	go func() {
-		err := cmd.Wait()
-		killGroup(cmd) // whatever outlived the build tool
-		out.Flush()
-		a.mu.Lock()
-		defer a.mu.Unlock()
-		app.port = 0
-		if err != nil && !app.halted {
-			app.state, app.err = "failed", app.failure()
-		} else {
-			app.state = "stopped"
-		}
-		close(app.done)
-	}()
 	return nil
 }
 
 var (
 	ansiCodes  = regexp.MustCompile("\x1b\\[[0-9;?]*[A-Za-z]")
 	appPort    = regexp.MustCompile(`\b(?:Tomcat|Netty|Jetty|Undertow) started on ports?(?:\(s\))?:? (\d+)`)
+	debugPort  = regexp.MustCompile(`Listening for transport dt_socket at address: (?:\S+:)?(\d+)`)
+	sbtCommand = regexp.MustCompile(`(?:^|[\s/])sbt\s`)
+	sbtRunning = regexp.MustCompile(`^\[info\] running (?:\(fork\) )?\S`)
 	appStarted = regexp.MustCompile(`: Started \S+ in [\d.]+ seconds`)
 )
 
@@ -137,10 +140,13 @@ func (app *wbApp) add(line string) {
 		app.log = append([]string(nil), app.log[n:]...)
 		app.dropped += n
 	}
-	if m := appPort.FindStringSubmatch(line); m != nil && app.port == 0 { // a management port comes later
+	if m := debugPort.FindStringSubmatch(line); m != nil {
+		app.debugPort, _ = strconv.Atoi(m[1])
+	}
+	if m := appPort.FindStringSubmatch(line); m != nil && app.port == 0 && app.set.Port == 0 { // a management port comes later
 		app.port, _ = strconv.Atoi(m[1])
 	}
-	if app.state == "starting" && appStarted.MatchString(line) {
+	if app.state == "starting" && (appStarted.MatchString(line) || app.slow && sbtRunning.MatchString(line)) {
 		app.state = "running"
 	}
 }
@@ -164,25 +170,14 @@ func (app *wbApp) failure() string {
 			return strings.TrimSpace(l)
 		}
 	}
+	if app.custom { // a shell says what went wrong last
+		for i := len(app.log) - 1; i > 0; i-- {
+			if l := strings.TrimSpace(app.log[i]); l != "" {
+				return l
+			}
+		}
+	}
 	return "it exited; see the log"
-}
-
-func (a *wbApps) stop(id string) {
-	a.mu.Lock()
-	app := a.byID[id]
-	if app == nil || !app.active() {
-		a.mu.Unlock()
-		return
-	}
-	app.halted = true
-	a.mu.Unlock()
-	stopGroup(app.cmd)
-	select {
-	case <-app.done:
-	case <-time.After(wbAppStopGrace):
-		killGroup(app.cmd)
-		<-app.done
-	}
 }
 
 func (a *wbApps) close() {
@@ -203,14 +198,28 @@ func (a *wbApps) close() {
 
 /* ---------- what to run ---------- */
 
-// runCommand works out how to start the Spring Boot app in root.
+// errNoCommand means that only the user can say what to run.
+type errNoCommand string
+
+func (e errNoCommand) Error() string { return string(e) }
+
+// runCommand works out how to start the Spring Boot app in root, or the sbt
+// project there.
 func runCommand(root string) (*exec.Cmd, error) {
 	mods := bootModules(root)
 	switch {
+	case len(mods) == 0 && exists(root, "build.sbt"):
+		tool, err := buildTool(root, "sbt", "sbt", "sbt")
+		if err != nil {
+			return nil, err
+		}
+		cmd := exec.Command(tool, "run")
+		cmd.Dir, cmd.Env = root, os.Environ()
+		return cmd, nil
 	case len(mods) == 0:
-		return nil, errors.New("no Spring Boot application found in this project")
+		return nil, errNoCommand("Javelin does not know how to run this project. Give the command you would type in a terminal.")
 	case len(mods) > 1:
-		return nil, fmt.Errorf("this project has %d applications (%s); add the folder of the one to run", len(mods), strings.Join(mods, ", "))
+		return nil, errNoCommand(fmt.Sprintf("This project has %d applications (%s). Give the command for the one to run, or add its folder as a project.", len(mods), strings.Join(mods, ", ")))
 	}
 	mod := mods[0]
 	dir := filepath.Join(root, mod)
@@ -253,7 +262,7 @@ func buildTool(root, wrapper, tool, name string) (string, error) {
 				return filepath.Join(root, wrapper+ext), nil
 			}
 		}
-	} else if st, err := os.Stat(filepath.Join(root, wrapper)); err == nil {
+	} else if st, err := os.Stat(filepath.Join(root, wrapper)); err == nil && !st.IsDir() {
 		if st.Mode()&0o111 == 0 {
 			return "", fmt.Errorf("%s is not executable; run: chmod +x %s", wrapper, wrapper)
 		}
@@ -358,6 +367,11 @@ func (wb *workbench) handleAppStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := wb.apps.start(it); err != nil {
+		var ask errNoCommand
+		if errors.As(err, &ask) {
+			writeJSON(w, map[string]any{"needCommand": true, "why": err.Error()})
+			return
+		}
 		fail(w, http.StatusBadRequest, it.Title+": "+err.Error())
 		return
 	}
@@ -369,7 +383,10 @@ func (wb *workbench) handleAppStop(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	wb.apps.stop(it.ID)
+	if err := wb.apps.stop(it.ID); err != nil {
+		fail(w, http.StatusBadRequest, it.Title+": "+err.Error())
+		return
+	}
 	writeJSON(w, map[string]any{"ok": true})
 }
 
@@ -433,7 +450,7 @@ func (wb *workbench) handleAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	found := projectsIn(dir)
 	if len(found) == 0 {
-		fail(w, http.StatusBadRequest, "no Maven or Gradle projects in "+tildePath(dir))
+		fail(w, http.StatusBadRequest, "no Maven, Gradle or sbt projects in "+tildePath(dir))
 		return
 	}
 	added := 0
@@ -462,14 +479,15 @@ func (wb *workbench) handleAdd(w http.ResponseWriter, r *http.Request) {
 func isProject(dir string) bool { return exists(dir, "pom.xml") || hasGradle(dir) }
 
 func projectsIn(dir string) []string {
-	if isProject(dir) {
+	listed := func(d string) bool { return isProject(d) || exists(d, "build.sbt") }
+	if listed(dir) {
 		return []string{dir}
 	}
 	ents, _ := os.ReadDir(dir)
 	var out []string
 	for _, e := range ents {
 		p := filepath.Join(dir, e.Name())
-		if !strings.HasPrefix(e.Name(), ".") && !askFirst(p) && len(out) < wbMaxProjects && isProject(p) {
+		if !strings.HasPrefix(e.Name(), ".") && !askFirst(p) && len(out) < wbMaxProjects && listed(p) {
 			out = append(out, p)
 		}
 	}

@@ -83,7 +83,7 @@ export async function gotoDefinition(arg, opts = {}) {
 
   setStatusNote('searching for ' + at.word + '…', 8000);
   let rx;
-  try { rx = await api('/api/def', { sym: at.word, path: d.path }); }
+  try { rx = await api('/api/def', { sym: at.word, path: d.path, ...(at.imprecise ? {} : { line: at.line, col: at.col }) }); }
   catch (e) { setStatusNote(e.message, 4000); return; }
   updateStatus();
   if (rx.lsp) setLspState(rx.lsp);

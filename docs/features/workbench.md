@@ -47,14 +47,42 @@ Javelin looks for Twig in this order: the `JAVELIN_TWIG` environment variable, y
 
 ## Run apps
 
-Maven and Gradle projects have a **Start** button. It runs `spring-boot:run` or `bootRun` without opening the project. Once the app is up, its row shows the port, and **Visit** opens it.
+Every project can be run without opening it. Once the app is up, its row shows the port, and **Visit** opens it.
 
-- The project needs its own Maven or Gradle wrapper, or the tool on your `PATH`.
-- Javelin picks the JDK. Gradle gets the newest installed one its version supports. Maven gets the oldest one that is new enough for the project.
+| Project | What **Start** runs |
+| :--- | :--- |
+| Spring Boot with Maven or Gradle | `spring-boot:run` or `bootRun` |
+| sbt (a `build.sbt` file) | `sbt run`, or the project's own `./sbt` |
+| Anything else | The command you give. The button is **Set up run** until then |
+
+### Use your own command
+
+Click **⚙** in the project's row, or **Run settings…** in its App view. This works for every project, including ones Javelin can run by itself.
+
+- **Run command:** what you would type in a terminal, from the project's folder. Options and variables work: `./cougar.sh start`, `sbt "api/run 9001"`, `SPRING_PROFILES_ACTIVE=dev ./mvnw spring-boot:run`. If the project has scripts, Javelin lists them to pick from, but it never runs one that you did not choose.
+- **Stop command** (optional): for example `./cougar.sh stop`. You need it if the app keeps running after the run command ends.
+- **Port** (optional): tells Javelin when the app is up. It usually finds the port by itself. Give it if the app runs in Docker or as a background service, or uses several ports.
+
+The settings are saved in Javelin on your computer, not in the project.
+
+### When the start script ends but the app keeps running
+
+| What the script does | What Javelin needs |
+| :--- | :--- |
+| Stays open while the app runs | Nothing more |
+| Starts the app in the background with `&` or `nohup` | Usually nothing more |
+| Hands the app over completely, for example to a service or `docker compose up -d` | A stop command and the port |
+
+If Javelin cannot tell whether the app is still running, it says so.
+
+### Good to know
+
+- Maven and Gradle projects need their own wrapper, or the tool on your `PATH`.
+- For Spring Boot, Javelin picks the JDK. Gradle gets the newest installed one its version supports. Maven gets the oldest one that is new enough for the project. Your own commands and sbt use your `JAVA_HOME`.
 - Apps inherit Javelin's environment. For example, `SPRING_PROFILES_ACTIVE=dev javelin` applies to all of them.
-- If a project contains several applications, add the folder of the one you want to run.
+- If a project contains several applications, give the command for one, or add its folder as a project.
 - If an app fails to start, its row gives the reason and **Log** has the rest.
-- Quitting Javelin stops every app it started.
+- Quitting Javelin stops every app it started. The exception is an app that a script handed over completely and that has no stop command.
 
 ## Services
 

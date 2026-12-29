@@ -151,6 +151,8 @@ export function drawAppBar() {
   const b = $('#wb-log-run');
   b.textContent = live ? 'Stop' : 'Start';
   b.dataset.act = live ? 'stop' : 'start';
+  b.hidden = !!app?.setup;
+  $('#wb-log-settings').textContent = app?.setup ? 'Set up run…' : 'Run settings…';
 }
 
 async function pollLog(mine) {
@@ -208,6 +210,7 @@ export function initWorkbenchTabs(h) {
     if (e.button === 1 && id) closeTab(id);
   });
   $('#wb-log-run').addEventListener('click', e => h.runApp(log.id, e.currentTarget.dataset.act === 'start', e.currentTarget));
+  $('#wb-log-settings').addEventListener('click', () => h.runSettings(log.id).catch(e => alert(e.message)));
   if (DESKTOP) {
     // The tab bar is the title bar: its empty part moves the window.
     $('#wb-tabs').addEventListener('mousedown', e => {

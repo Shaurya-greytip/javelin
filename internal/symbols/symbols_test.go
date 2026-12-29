@@ -32,7 +32,7 @@ func TestFamilyFor(t *testing.T) {
 		{".cxx", "c"},
 		{".hpp", "c"},
 		{".hh", "c"},
-		{".java", "jvm"},
+		{".java", "java"},
 		{".kt", "jvm"},
 		{".kts", "jvm"},
 		{".scala", "jvm"},

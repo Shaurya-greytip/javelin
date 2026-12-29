@@ -2648,7 +2648,41 @@ func (s *Server) handleDef(w http.ResponseWriter, r *http.Request) {
 		b := strings.Contains(strings.ToLower(filepath.Base(defs[j].Path)), low)
 		return a && !b
 	})
-	state, server := s.lsp.State(r.URL.Query().Get("path"))
+	q := r.URL.Query()
+	if abs, rel, ok := s.resolvePath(q.Get("path")); ok && strings.EqualFold(filepath.Ext(rel), ".java") {
+		line, _ := strconv.Atoi(q.Get("line"))
+		col, _ := strconv.Atoi(q.Get("col"))
+		if src, err := os.ReadFile(abs); err == nil && line > 0 {
+			owner := javaOwner(string(src), sym, line, col)
+			var own []hit
+			for _, d := range defs {
+				if owner == "" && d.Path == rel || owner != "" && filepath.Base(d.Path) == owner+".java" {
+					own = append(own, d)
+				}
+			}
+			if prop := accessorField(sym); len(own) == 0 && prop != "" && owner != "" && owner != "?" {
+				// Lombok writes this method, so go to the field behind it.
+				res, _, _ := SearchContext(r.Context(), s.ix, SearchOpts{
+					Query: prop, Word: true, Case: true, MaxFiles: 400, MaxPerFil: 20, classifyDefs: true,
+				})
+				for _, f := range res {
+					for _, m := range f.Matches {
+						if len(own) == 0 && filepath.Base(f.Path) == owner+".java" && (m.Def || javaPlainField.MatchString(m.Pre+"\x00"+m.Post)) {
+							own = append(own, hit{f.Path, m})
+						}
+					}
+				}
+			}
+			if len(own) > 0 {
+				defs = own
+			}
+		}
+		// Of several projects in one folder, the caller's own comes first.
+		sort.SliceStable(defs, func(i, j int) bool {
+			return sharedDirs(defs[i].Path, rel) > sharedDirs(defs[j].Path, rel)
+		})
+	}
+	state, server := s.lsp.State(q.Get("path"))
 	if defs == nil {
 		defs = []hit{}
 	}

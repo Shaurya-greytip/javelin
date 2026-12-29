@@ -745,13 +745,13 @@ func TestWorkbenchNeverOpensHome(t *testing.T) {
 	// Listing must not look inside Desktop; opening records what is there.
 	if runtime.GOOS == "darwin" {
 		apps := &wbApps{}
-		if apps.view(wbDirItem(proj)) == nil {
+		if v := apps.view(wbDirItem(proj)); v == nil || v.Setup {
 			t.Error("looked inside a guarded folder")
 		}
 		if err := st.Record(wbDirItem(proj)); err != nil {
 			t.Fatal(err)
 		}
-		if apps.view(st.Load().Items[0]) != nil {
+		if v := apps.view(st.Load().Items[0]); v == nil || !v.Setup {
 			t.Error("forgot that there is no build file")
 		}
 	}

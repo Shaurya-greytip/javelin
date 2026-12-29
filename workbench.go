@@ -71,7 +71,8 @@ type wbItem struct {
 	LastOpened int64  `json:"lastOpened"` // unix milliseconds
 	// Runs remembers whether there is a build file, so that listing projects
 	// does not look inside their folders; nil in lists from before it existed.
-	Runs *bool `json:"runs,omitempty"`
+	Runs *bool  `json:"runs,omitempty"`
+	Run  *wbRun `json:"run,omitempty"` // how the user wants it run
 }
 
 type wbFile struct {
@@ -176,7 +177,7 @@ func (st *wbStore) Record(it wbItem) error {
 		it.Runs = canRun(it)
 		for i := range f.Items {
 			if f.Items[i].ID == it.ID {
-				it.Pinned = f.Items[i].Pinned
+				it.Pinned, it.Run = f.Items[i].Pinned, f.Items[i].Run
 				if it.Title == "" {
 					it.Title = f.Items[i].Title
 				}
@@ -404,6 +405,7 @@ func (wb *workbench) routes() {
 	wb.mux.HandleFunc(wb.route("/api/wb/app/start"), wb.handleAppStart)
 	wb.mux.HandleFunc(wb.route("/api/wb/app/stop"), wb.handleAppStop)
 	wb.mux.HandleFunc(wb.route("/api/wb/app/log"), wb.handleAppLog)
+	wb.mux.HandleFunc(wb.route("/api/wb/app/settings"), wb.handleAppSettings)
 	wb.mux.HandleFunc(wb.route("/w/"), wb.handleWorkspace)
 	wb.mux.HandleFunc(wb.route("/"), wb.handleIndex)
 	if wb.basePath != "/" {

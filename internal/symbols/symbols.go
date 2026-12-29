@@ -21,6 +21,7 @@ var familyDeclTemplates = map[string]string{
 	"rs":   `^\s*(?:pub(?:\([^)]*\))?\s+)?(?:(?:async|const|unsafe)\s+)*(?:fn|struct|enum|trait|type|const|static|mod|union)\s+NAME\b|^\s*macro_rules!\s*NAME\b`,
 	"c":    `^\s*#\s*define\s+NAME\b|^\s*(?:typedef\s+.*\bNAME\s*;|(?:struct|enum|union|class|namespace)\s+NAME\b)|^[A-Za-z_][\w\s\*&<>:]*\bNAME\s*\([^;]*$`,
 	"jvm":  `^\s*(?:(?:public|private|protected|internal|open|abstract|final|static|override|suspend|data|sealed|value|inline)\s+)*(?:class|interface|enum|record|object|fun|val|var|def|trait|type)\s+NAME\b|^\s*(?:(?:public|private|protected|static|final|synchronized|abstract|native)\s+)+[\w<>?,\[\]\s]+\s+NAME\s*\(`,
+	"java": `^\s*` + javaMods + `(?:@?interface|class|enum|record)\s+NAME\b|^\s*` + javaMods + `(?:<[^;={}()]*>\s*)?` + javaType + `NAME\s*\(|^\s*` + javaMods + `(?:public|private|protected|static|final|transient|volatile)\s+` + javaMods + javaType + `NAME\s*(?:[=;]|$)`,
 	"rb":   `^\s*(?:def\s+(?:self\.)?NAME\b|(?:class|module)\s+NAME\b|NAME\s*=)`,
 	"sh":   `^\s*(?:function\s+NAME\b|NAME\s*\(\s*\))`,
 	"php":  `^\s*(?:(?:public|private|protected|static|abstract|final)\s+)*function\s+&?\s*NAME\b|^\s*(?:(?:abstract|final|readonly)\s+)*(?:class|interface|trait|enum)\s+NAME\b`,
@@ -30,6 +31,15 @@ var familyDeclTemplates = map[string]string{
 	"hs":   `^NAME\s*::|^s*(?:data|type|newtype|class)\s+NAME\b`,
 }
 
+// The start of a Java declaration. Methods of an interface or a repository have
+// no modifier at all, so a type before the name is what tells a declaration from
+// a call: types start with a capital or are primitives, while the words that may
+// come before a call (return, new, else, throw) are neither.
+const (
+	javaMods = `(?:(?:@[\w.]+(?:\([^()]*\))?|public|private|protected|static|final|abstract|default|synchronized|native|strictfp|transient|volatile|sealed|non-sealed)\s+)*`
+	javaType = `(?:void|boolean|byte|char|short|int|long|float|double|(?:[a-z_][\w$]*\.)*[A-Z][\w$]*(?:\.[A-Z][\w$]*)*)(?:\s*<[^;={}()]*>)?(?:\s*\[\s*\])*\s+`
+)
+
 var extToFamily = map[string]string{
 	".go": "go",
 	".py": "py", ".pyi": "py",
@@ -37,7 +47,8 @@ var extToFamily = map[string]string{
 	".ts": "js", ".tsx": "js", ".mts": "js", ".cts": "js",
 	".rs":  "rs",
 	".c":   "c", ".h": "c", ".cc": "c", ".cpp": "c", ".cxx": "c", ".hpp": "c", ".hh": "c",
-	".java": "jvm", ".kt": "jvm", ".kts": "jvm", ".scala": "jvm", ".cs": "jvm", ".swift": "jvm",
+	".java": "java",
+	".kt": "jvm", ".kts": "jvm", ".scala": "jvm", ".cs": "jvm", ".swift": "jvm",
 	".rb":  "rb",
 	".sh":  "sh", ".bash": "sh", ".zsh": "sh",
 	".php": "php",
@@ -141,6 +152,11 @@ var outlineRules = map[string][]outlineRule{
 		{"class", regexp.MustCompile(`^(\s*)(?:(?:public|private|protected|internal|open|abstract|final|static|data|sealed|value)\s+)*(?:class|interface|enum|record|object|trait|struct|actor|extension)\s+([A-Za-z_]\w*)\b`)},
 		{"func", regexp.MustCompile(`^(\s*)(?:(?:public|private|protected|internal|open|override|suspend|inline|static|final)\s+)*(?:fun|def|func)\s+(?:<[^>]+>\s+)?([A-Za-z_]\w*)\b`)},
 		{"func", regexp.MustCompile(`^(\s*)(?:(?:public|private|protected|static|final|synchronized|abstract|native|virtual|override|async)\s+)+[\w<>?,\[\]]+\s+([A-Za-z_]\w*)\s*\(`)},
+	},
+	"java": {
+		{"class", regexp.MustCompile(`^(\s*)` + javaMods + `(?:@?interface|class|enum|record)\s+([A-Za-z_$][\w$]*)`)},
+		{"func", regexp.MustCompile(`^(\s*)` + javaMods + `(?:<[^;={}()]*>\s*)?` + javaType + `([A-Za-z_$][\w$]*)\s*\(`)},
+		{"func", regexp.MustCompile(`^(\s*)(?:public|private|protected)\s+([A-Z][\w$]*)\s*\(`)},
 	},
 	"rb": {
 		{"module", regexp.MustCompile(`^(\s*)module\s+([A-Za-z_][\w:]*)\b`)},

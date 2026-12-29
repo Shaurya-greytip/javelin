@@ -79,6 +79,17 @@ The open tabs are saved under `px0:workbench-tabs`: in `localStorage` in the Mac
 - **State.** The port, readiness and the reason for a failure are read from the output. The last 3,000 lines are kept in memory.
 - **Stopping.** An app runs in its own process group (`procgroup_*.go`). Stopping sends SIGTERM to the group, then SIGKILL after 10 seconds. On Windows the process tree is killed.
 
+### Any command ([`workbench_command.go`](../../workbench_command.go))
+
+`wbItem.Run` holds the user's command, stop command and port. A command runs through `/bin/sh -c` (`cmd /C` on Windows) in its own process group.
+
+- **Following.** `follow` checks twice a second. While the command runs, or anything is left in its group, that is the app. If a user's command ended well and its group is empty, the port decides, and without one the stop command does: the app counts as running until it is used. With neither, the app is `stopped` with a message.
+- **Port.** `groupPort` asks `lsof` for what the group listens on, and takes the lowest port that is not the debugger's or a temporary one. Without `lsof` the port has to be given.
+- **Output** goes through a pipe that Javelin owns. `os/exec` would close its own pipe when the script ends, and kill a background app at its next write.
+- **Input** stays open for user commands and sbt, since Play stops when it ends.
+- **Stopping.** The stop command first, then SIGTERM to the group, then SIGKILL. Nothing outside the group is ever signalled: whatever holds the port could be Docker itself. `stop` returns an error if the app is still up.
+- **Suggestions.** `suggestRuns` reads the project only when the settings are opened. It offers commands; nothing runs until the user picks one.
+
 ## Services ([`workbench_services.go`](../../workbench_services.go))
 
 Nothing about services is stored or configured. `/api/wb/services` runs `brew services list --json` and `docker ps --all` side by side. The tools are looked up on every call, first on the `PATH` and then in their usual places, so one installed later is found.

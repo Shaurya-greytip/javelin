@@ -130,7 +130,23 @@
 
 /* Running apps (workbench_run.go) */
 .wb-app { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+/* In a narrow list the buttons go below the name rather than squeeze it out. */
+#wb-recent .wb-row { flex-wrap: wrap; row-gap: 4px; }
+#wb-recent .wb-text { flex: 1 1 200px; }
 .wb-app .wb-btn { padding: 2px 8px; font-size: 11px; }
+
+.wb-run { width: min(560px, calc(100vw - 32px)); padding: 18px 20px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--bg); color: var(--fg); box-shadow: var(--shadow); }
+.wb-run::backdrop { background: rgb(0 0 0 / 45%); }
+.wb-run h2 { margin: 0 0 4px; font-size: 15px; }
+.wb-run p { margin: 4px 0 0; font-size: 12px; }
+.wb-run .wb-msg { margin: 10px 0 0; }
+.wb-run label { display: block; margin: 16px 0 5px; font-size: 12px; font-weight: 600; }
+.wb-run label .wb-faint { font-weight: 400; }
+.wb-run-port { max-width: 120px; }
+.wb-run-found { margin-top: 8px; font-size: 12px; }
+.wb-run-found[hidden] { display: none; }
+.wb-run-found .wb-btn { margin: 0 6px 6px 0; padding: 2px 8px; font: 11px var(--mono); white-space: normal; text-align: left; }
+.wb-run .wb-run-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 
 /* The merged window (workbenchtabs.js): project tabs over the project list,
    the workspaces and Git views (frames), and the app log. */

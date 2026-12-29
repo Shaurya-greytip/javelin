@@ -163,3 +163,7 @@ Library classes have `jdt://` addresses rather than files. `localPath` writes th
 ### Files
 
 Everything is in `~/.javelin/java/`: `workspaces/` (jdtls indexes, one per project and mode), `projects/` (source-only projects and remembered failures), `library/` and an optional `lombok.jar`. `java.import.generatesMetadataFilesAtProjectRoot=false` keeps Eclipse files out of the repository.
+
+### Jumps before the Java server is ready ([`java_text.go`](../../java_text.go))
+
+A first import can take minutes. Until it ends, a request waits 0.4 seconds for the server (`javaImportWait`) and then `/api/def` answers from the source text. The `java` patterns in `internal/symbols` recognise a declaration by the type before the name, because interface and repository methods have no modifier. `javaOwner` reads the declared type of the variable a method is called on, so `orders.findOne()` goes to `OrderRepository` and not to every `findOne`. A Lombok getter goes to its field. Methods inherited from a library, such as `save` in a Spring Data repository, need the server.
