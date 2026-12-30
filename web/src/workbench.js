@@ -9,6 +9,7 @@ import { showMetrics, initMetricsMenu } from './metricsview.js';
 import { openTab, showProjects, syncTabs, initWorkbenchTabs } from './workbenchtabs.js';
 import { initRunSettings, openRunSettings } from './workbenchrun.js';
 import { initServices, tickServices } from './workbenchservices.js';
+import { SORTS, FILTERS, arrange, looksLikePath, marks, titleOf } from './projectlist.js';
 
 const req = async (path, body) => {
   const opts = body === undefined ? {} : {
@@ -20,8 +21,10 @@ const req = async (path, body) => {
   return j;
 };
 
-const ICON_DIR = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
-const ICON_PR = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V9a3 3 0 0 0-3-3h-4"/><polyline points="13 4 11 6 13 8"/></svg>';
+const ICON_DIR = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
+const ICON_PR = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V9a3 3 0 0 0-3-3h-4"/><polyline points="13 4 11 6 13 8"/></svg>';
+
+const ICON_GEAR = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>';
 
 let state = { items: [], cwd: '', home: '', sep: '/' };
 let browsePath = '';
@@ -119,12 +122,17 @@ initMetricsMenu(refreshMetrics);
 
 /* ---------- helpers ---------- */
 
+// It floats: a line in the page would move the rows from under the pointer.
+let msgTimer = 0;
 const msg = (text, ok = false) => {
   const el = $('#wb-msg');
   el.classList.toggle('ok', ok);
   el.textContent = text || '';
   el.hidden = !text;
+  clearTimeout(msgTimer);
+  if (ok && text) msgTimer = setTimeout(() => { el.hidden = true; }, 10000);
 };
+$('#wb-msg').addEventListener('click', () => msg(''));
 
 const ago = ms => {
   const s = Math.max(0, (Date.now() - ms) / 1000);
@@ -137,6 +145,14 @@ const ago = ms => {
 
 const tildify = p => (state.home && (p === state.home || p.startsWith(state.home + state.sep)) ? '~' + p.slice(state.home.length) : p);
 const looksLikeURL = v => /^[a-z]+:\/\//i.test(v.trim());
+const mark = (text, q) => {
+  let html = '', at = 0;
+  for (const [s, e] of marks(text, q)) {
+    html += esc(text.slice(at, s)) + '<mark>' + esc(text.slice(s, e)) + '</mark>';
+    at = e;
+  }
+  return html + esc(text.slice(at));
+};
 
 /* ---------- folder completion ---------- */
 
@@ -144,7 +160,7 @@ const looksLikeURL = v => /^[a-z]+:\/\//i.test(v.trim());
 // lists folders whose names start with the last path element. Tab (or a
 // click) completes into the highlighted folder and lists its subfolders;
 // Enter submits the highlighted folder if one was picked with the arrows.
-function attachComplete(input, list, onFolder) {
+function attachComplete(input, list, onFolder, wanted = () => true) {
   let items = [];
   let sel = -1;
   let seq = 0;
@@ -164,7 +180,7 @@ function attachComplete(input, list, onFolder) {
   };
   const fetchNow = async () => {
     const q = input.value;
-    if (!q.trim() || looksLikeURL(q)) { close(); return; }
+    if (!q.trim() || looksLikeURL(q) || !wanted(q)) { seq++; close(); return; }
     const my = ++seq;
     let r;
     try {
@@ -215,14 +231,34 @@ function attachComplete(input, list, onFolder) {
   return { close };
 }
 
-/* ---------- recent ---------- */
+/* ---------- projects ---------- */
+
+const SORT_KEY = 'px0-wb-sort';
+let sort = 'recent';
+try { sort = localStorage.getItem(SORT_KEY) || sort; } catch {}
+let filter = 'all';
+let chosen = ''; // the row the arrow keys are at
+const appBusy = new Map(); // project id -> what its Start or Stop button says meanwhile
+
+// A redraw between press and release would lose the click, so it waits.
+let pressed = false, redraw = false;
+addEventListener('pointerdown', () => { pressed = true; }, true);
+for (const type of ['pointerup', 'pointercancel', 'blur']) {
+  addEventListener(type, () => {
+    pressed = false;
+    if (redraw) setTimeout(() => { if (redraw && !pressed) renderRecent(); }); // after the click itself
+  }, true);
+}
+
+const query = () => { const v = $('#wb-target').value; return looksLikePath(v) ? '' : v.trim(); };
 
 // A click opens a project tab. The row is still a plain link to the workspace
 // on its own, for Cmd/Ctrl-click into a browser tab; the holding page there
 // starts it.
 function rowHtml(it) {
   const pr = it.kind === 'pr';
-  const title = pr ? (it.title || `#${it.number}`) : it.title || it.path;
+  const title = titleOf(it);
+  const q = query();
   const sub = it.state === 'starting' && it.progress ? it.progress : pr ? `${it.repo}#${it.number}` : tildify(it.path);
   const st = it.state === 'stopped' && !it.error ? '' :
     `<span class="wb-state ${esc(it.state)}" title="${esc(it.error || it.state)}">${esc(it.state === 'stopped' ? 'exited' : it.state)}</span>`;
@@ -232,12 +268,12 @@ function rowHtml(it) {
       ${app.state === 'stopped' ? '' : `<span class="wb-state ${esc(app.state)}" title="${esc(app.error || 'app ' + app.state)}">${esc(live && app.port ? ':' + app.port : 'app ' + app.state)}</span>`}
       ${app.state === 'running' && app.port ? '<button type="button" class="wb-btn" data-act="app-visit" title="Open the running app in a new tab">Visit</button>' : ''}
       ${app.state === 'stopped' ? '' : '<button type="button" class="wb-btn" data-act="app-log">Log</button>'}
-      ${app.setup ? '<button type="button" class="wb-btn" data-act="app-settings" title="Say which command runs this project">Set up run</button>' : `<button type="button" class="wb-btn" data-act="app-settings" title="Run settings" aria-label="Run settings">⚙</button>
-      <button type="button" class="wb-btn" data-act="${live ? 'app-stop' : 'app-start'}" title="${live ? 'Stop the app' : 'Run the app without opening the project'}">${live ? 'Stop' : 'Start'}</button>`}
+      ${app.setup ? '<button type="button" class="wb-btn" data-act="app-settings" title="Say which command runs this project">Set up run</button>' : `<button type="button" class="wb-btn wb-icon" data-act="app-settings" title="Run settings" aria-label="Run settings">${ICON_GEAR}</button>
+      <button type="button" class="wb-btn wb-go${live ? '' : ' start'}" data-act="${live ? 'app-stop' : 'app-start'}"${appBusy.has(it.id) ? ' disabled' : ''} title="${live ? 'Stop the app' : 'Run the app without opening the project'}">${appBusy.get(it.id) || (live ? 'Stop' : 'Start')}</button>`}
     </span>`;
-  return `<li><a class="wb-row" href="${esc(it.href)}" data-id="${esc(it.id)}">
+  return `<li><a class="wb-row${it.id === chosen ? ' chosen' : ''}" href="${esc(it.href)}" draggable="false" data-id="${esc(it.id)}">
     <span class="wb-ico${pr ? ' pr' : ''}">${pr ? ICON_PR : ICON_DIR}</span>
-    <span class="wb-text"><span class="wb-title">${esc(title)}</span><span class="wb-sub">${esc(sub)}</span></span>
+    <span class="wb-text"><span class="wb-title" title="${esc(title)}">${mark(title, q)}</span><span class="wb-sub" title="${esc(sub)}">${mark(sub, q)}</span></span>
     ${st}
     ${appHtml}
     <span class="wb-when">${esc(ago(it.lastOpened))}</span>
@@ -250,13 +286,31 @@ function rowHtml(it) {
 }
 
 function renderRecent() {
-  const pinned = state.items.filter(i => i.pinned);
-  const rest = state.items.filter(i => !i.pinned);
-  let html = pinned.map(rowHtml).join('');
-  if (pinned.length && rest.length) html += '<li class="wb-sep" role="separator"></li>';
-  html += rest.map(rowHtml).join('');
-  $('#wb-recent').innerHTML = html;
-  $('#wb-recent-empty').hidden = state.items.length > 0;
+  if (pressed) { redraw = true; return; }
+  redraw = false;
+  const q = query();
+  const projects = state.items.filter(i => i.kind !== 'pr');
+  const allPRs = state.items.filter(i => i.kind === 'pr');
+  const groups = arrange(projects, { query: q, sort, filter });
+  const shown = groups.flatMap(g => g.items);
+  const prs = arrange(allPRs, { query: q, sort }).flatMap(g => g.items);
+  const all = [...shown, ...prs];
+  if (!all.some(i => i.id === chosen)) chosen = q && all.length ? all[0].id : '';
+  $('#wb-prs-panel').hidden = !prs.length;
+  $('#wb-prs-n').textContent = String(prs.length);
+  $('#wb-prs').innerHTML = prs.map(rowHtml).join('');
+  $('#wb-recent').innerHTML = groups.map(g =>
+    (g.title ? `<li class="wb-group">${esc(tildify(g.title))} <span>${g.items.length}</span></li>` : '') + g.items.map(rowHtml).join('')).join('');
+  $('#wb-recent-empty').hidden = projects.length > 0;
+  $('#wb-none').hidden = !projects.length || shown.length > 0;
+  const f = FILTERS.find(x => x.id === filter) || FILTERS[0];
+  $('#wb-none-text').textContent = q ? `No ${filter === 'all' ? '' : f.label.toLowerCase() + ' '}projects match “${q}”.` : `Nothing under ${f.label} right now.`;
+  // The numbers are for what is searched for, so they say where the matches are.
+  $('#wb-filters').innerHTML = FILTERS.map(x => {
+    const n = arrange(projects, { query: q, filter: x.id }).reduce((sum, g) => sum + g.items.length, 0);
+    return `<button type="button" data-filter="${x.id}" aria-pressed="${x.id === filter}">${x.label} <span>${n}</span></button>`;
+  }).join('');
+  $('#wb-clear').hidden = !$('#wb-target').value;
   const n = state.items.filter(i => i.state === 'running').length;
   const apps = state.items.filter(i => i.app?.state === 'running').length;
   $('#st-running').textContent = [n && `${n} open`, apps && `${apps} ${apps === 1 ? 'app' : 'apps'} running`].filter(Boolean).join(' · ');
@@ -284,7 +338,7 @@ async function refresh() {
   $('#st-ver').textContent = state.version ? 'v' + state.version : '';
   const cwd = $('#wb-cwd');
   cwd.hidden = !state.cwd || state.cwd === state.home;
-  cwd.textContent = 'Open ' + tildify(state.cwd);
+  cwd.textContent = 'Open ' + state.cwd.split(state.sep).pop();
   cwd.title = 'Open the folder Javelin was started in: ' + state.cwd;
 }
 
@@ -292,9 +346,10 @@ let tabsReady = false;
 
 async function runApp(id, start, btn = null) {
   msg('');
+  appBusy.set(id, start ? 'Starting…' : 'Stopping…');
   if (btn) {
     btn.disabled = true;
-    btn.textContent = start ? 'Starting…' : 'Stopping…';
+    btn.textContent = appBusy.get(id);
   }
   try {
     const r = await req('api/wb/app/' + (start ? 'start' : 'stop'), { id });
@@ -303,6 +358,7 @@ async function runApp(id, start, btn = null) {
     msg(e.message);
     if ($('#wb-app').hidden) alert(e.message);
   }
+  appBusy.delete(id);
   if (btn) btn.disabled = false;
   lastSig = ''; // redraw the button even when nothing changed
   await refresh();
@@ -319,6 +375,7 @@ async function open(target, clone) {
       return;
     }
     cancelClone();
+    clearSearch();
     await refresh(); // the tab needs the new item
     openTab(r.id, 'code');
   } catch (e) {
@@ -374,6 +431,43 @@ async function addProjects(path) {
   else { cancelClone(); open(path); }
 };
 
+/* ---------- one file with every project ---------- */
+
+const count = n => `${n} ${n === 1 ? 'project' : 'projects'}`;
+
+$('#wb-export').addEventListener('click', async () => {
+  msg('');
+  try {
+    const all = await req('api/wb/export');
+    const text = JSON.stringify(all, null, 2) + '\n', name = 'javelin-projects.json';
+    const native = /** @type {any} */ (window).webkit?.messageHandlers?.save;
+    if (native) { native.postMessage({ name, text }); return; }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    msg(`Exported ${count(all.projects.length)} to ${name}. Run commands are in it as you typed them, so check for passwords before you share it.`, true);
+  } catch (e) { msg(e.message); }
+});
+$('#wb-import').addEventListener('click', () => $('#wb-import-file').click());
+$('#wb-import-file').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  msg('');
+  try {
+    let all;
+    try { all = JSON.parse(await file.text()); } catch {}
+    if (!all?.javelinProjects || !Array.isArray(all.projects)) throw new Error(`${file.name} is not a Javelin projects file.`);
+    if (!confirm(`Import ${count(all.projects.length)} from ${file.name}?\n\nProjects already listed get the run settings in the file. Nothing is started.`)) return;
+    const r = await req('api/wb/import', all);
+    const done = [r.added && `Added ${count(r.added)}.`, r.updated && `Updated ${count(r.updated)}.`].filter(Boolean).join(' ') || 'Nothing new to import.';
+    msg(done + (r.missing.length ? ` Not on this computer: ${r.missing.join(', ')}` : ''), !r.missing.length);
+  } catch (err) { msg(err.message); }
+  finally { e.target.value = ''; } // so that the same file can be chosen again
+  refresh();
+});
+
 /* ---------- browse ---------- */
 
 async function browse(path) {
@@ -406,7 +500,45 @@ const useFolder = path => (pendingPR ? open(pendingPR, path) : open(path));
 /* ---------- wiring ---------- */
 
 const follow = path => { if (!$('#wb-browse').hidden) browse(path); };
-attachComplete($('#wb-target'), $('#wb-suggest'), follow);
+// Registered before the folder list's own keys, which close that list.
+$('#wb-target').addEventListener('keydown', e => {
+  if (!$('#wb-suggest').hidden || e.isComposing) return;
+  if (e.key === 'Escape') { e.preventDefault(); clearSearch(); return; }
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  const rows = [...document.querySelectorAll('.wb-items .wb-row')];
+  if (!rows.length) return;
+  e.preventDefault();
+  const at = rows.findIndex(r => r.dataset.id === chosen);
+  const to = rows[at < 0 ? 0 : Math.min(rows.length - 1, Math.max(0, at + (e.key === 'ArrowDown' ? 1 : -1)))];
+  rows[at]?.classList.remove('chosen');
+  chosen = to.dataset.id;
+  to.classList.add('chosen');
+  to.scrollIntoView({ block: 'nearest' });
+});
+$('#wb-target').addEventListener('input', () => { chosen = ''; renderRecent(); });
+attachComplete($('#wb-target'), $('#wb-suggest'), follow, looksLikePath);
+
+function clearSearch() {
+  $('#wb-target').value = '';
+  chosen = '';
+  renderRecent();
+}
+$('#wb-clear').addEventListener('click', () => { clearSearch(); $('#wb-target').focus(); });
+$('#wb-none-all').addEventListener('click', () => { filter = 'all'; clearSearch(); });
+$('#wb-filters').addEventListener('click', e => {
+  const b = e.target.closest('button[data-filter]');
+  if (!b) return;
+  filter = b.dataset.filter;
+  renderRecent();
+  $(`#wb-filters [data-filter="${filter}"]`)?.focus();
+});
+$('#wb-sort').innerHTML = SORTS.map(([id, label]) => `<option value="${id}">${label}</option>`).join('');
+$('#wb-sort').value = SORTS.some(([id]) => id === sort) ? sort : 'recent';
+$('#wb-sort').addEventListener('change', e => {
+  sort = e.target.value;
+  try { localStorage.setItem(SORT_KEY, sort); } catch {}
+  renderRecent();
+});
 attachComplete($('#wb-clone-path'), $('#wb-clone-suggest'), follow);
 $('#wb-pick').addEventListener('click', () => pick('open'));
 $('#wb-add').addEventListener('click', () => pick('add'));
@@ -416,6 +548,12 @@ $('#wb-browse-close').addEventListener('click', () => { $('#wb-browse').hidden =
 $('#wb-open').addEventListener('submit', e => {
   e.preventDefault();
   const t = $('#wb-target').value.trim();
+  if (!looksLikePath(t) && chosen) {
+    const id = chosen;
+    clearSearch();
+    openTab(id);
+    return;
+  }
   if (!t) return;
   cancelClone();
   open(t);
@@ -433,7 +571,7 @@ $('#wb-add-here').addEventListener('click', () => browsePath && addProjects(brow
 $('#wb-up').addEventListener('click', e => { const p = e.currentTarget.dataset.path; if (p) browse(p); });
 $('#wb-hidden').addEventListener('change', () => browse(browsePath));
 
-$('#wb-recent').addEventListener('click', async e => {
+const itemClick = async e => {
   const btn = e.target.closest('button[data-act]');
   const row = e.target.closest('.wb-row');
   if (!btn) {
@@ -448,7 +586,10 @@ $('#wb-recent').addEventListener('click', async e => {
   try {
     if (btn.dataset.act === 'pin') await req('api/wb/pin', { id, pinned: !it?.pinned });
     else if (btn.dataset.act === 'stop') await req('api/wb/stop', { id });
-    else if (btn.dataset.act === 'remove') { await req('api/wb/remove', { id }); }
+    else if (btn.dataset.act === 'remove') {
+      if (!confirm(`Remove ${titleOf(it)} from the list?\n\nIts run settings are forgotten. No files are deleted.`)) return;
+      await req('api/wb/remove', { id });
+    }
     else if (btn.dataset.act === 'app-start') await runApp(id, true, btn);
     else if (btn.dataset.act === 'app-stop') await runApp(id, false, btn);
     else if (btn.dataset.act === 'app-settings') await openRunSettings(id);
@@ -458,7 +599,9 @@ $('#wb-recent').addEventListener('click', async e => {
     msg(err.message);
   }
   refresh();
-});
+};
+$('#wb-recent').addEventListener('click', itemClick);
+$('#wb-prs').addEventListener('click', itemClick);
 
 const dirAction = (row, act) => (act === 'open' ? useFolder(row.dataset.path) : browse(row.dataset.path));
 $('#wb-dirs').addEventListener('click', e => {
@@ -473,10 +616,16 @@ $('#wb-dirs').addEventListener('keydown', e => {
 });
 
 document.addEventListener('keydown', e => {
-  if (e.key === '/' && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
+  if ($('#wb-app').hidden || $('#wb-run').open || !themeMenu.hidden) return;
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f') {
     e.preventDefault();
-    $('#wb-target').focus();
+    $('#wb-target').select();
+    return;
   }
+  // Typing anywhere on the page searches.
+  if (e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1 || e.key === ' ' || ['INPUT', 'TEXTAREA', 'SELECT', 'PRE'].includes(document.activeElement?.tagName)) return;
+  if (e.key === '/') e.preventDefault();
+  $('#wb-target').focus();
 });
 
 // Keep states and the status bar current while the page is in view.

@@ -20,23 +20,19 @@
 <div id="wb-app">
   <div class="wb-scroll">
     <main class="wb-main">
-      <header class="wb-hero">
-        <div class="empty-logo">
-          <span class="brand"><img src="static/icon.svg" alt="" width="44" height="44">Javelin</span>
-        </div>
-        <p class="wb-tagline">Open a project, or run it without opening it.</p>
-      </header>
-
+      <!-- One box: it searches the list, and opens a path or pull request URL. -->
       <form id="wb-open" class="wb-open" autocomplete="off">
-        <div class="wb-field">
+        <div class="wb-field wb-search">
+          <svg class="wb-search-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
           <input id="wb-target" type="text" spellcheck="false" autocapitalize="off"
-                 placeholder="~/path/to/folder or https://github.com/owner/repo/pull/123"
-                 aria-label="Folder path or pull request URL" aria-autocomplete="list" aria-controls="wb-suggest">
+                 placeholder="Search projects, or paste a folder path or pull request link"
+                 aria-label="Search projects, or open a folder path or pull request URL" aria-autocomplete="list" aria-controls="wb-suggest">
+          <button id="wb-clear" type="button" class="wb-search-x" title="Clear (Esc)" aria-label="Clear the search" hidden>✕</button>
           <ul id="wb-suggest" class="wb-suggest" role="listbox" hidden></ul>
         </div>
-        <button type="submit" class="wb-btn wb-primary">Open</button>
+        <button id="wb-pick" type="button" class="wb-btn">Open folder…</button>
+        <button id="wb-add" type="button" class="wb-btn" title="List every Maven, Gradle and sbt project in a folder, without opening them">Add projects…</button>
       </form>
-      <p class="wb-keys"><kbd>/</kbd> focus · <kbd>Tab</kbd> complete folder · <kbd>↑</kbd><kbd>↓</kbd> choose · <kbd>Enter</kbd> open</p>
       <p id="wb-msg" class="wb-msg" role="status" hidden></p>
 
       <!-- Shown when a PR's repository has no known local clone: its PRs are
@@ -63,23 +59,34 @@
       <div class="wb-cols">
         <div class="wb-left">
         <section class="wb-panel" aria-labelledby="wb-recent-h">
-          <header class="panel-head">
-            <span id="wb-recent-h">Projects</span>
-            <span class="panel-actions">
-              <button id="wb-cwd" type="button" class="wb-link" hidden></button>
-              <button id="wb-add" type="button" class="wb-link" title="List every Maven, Gradle and sbt project in a folder, without opening them">Add projects…</button>
-              <button id="wb-pick" type="button" class="wb-link">Open…</button>
+          <header class="wb-bar">
+            <h2 id="wb-recent-h">Projects</h2>
+            <div id="wb-filters" class="wb-filters" role="group" aria-label="Show"></div>
+            <button id="wb-cwd" type="button" class="wb-link" hidden></button>
+            <label class="wb-sort">Sort by <select id="wb-sort"></select></label>
+            <span class="wb-file">
+              <button id="wb-import" type="button" class="wb-link" title="Add the projects and run settings from a file">Import…</button>
+              <button id="wb-export" type="button" class="wb-link" title="Save all projects and their run settings in one file">Export…</button>
+              <input id="wb-import-file" type="file" accept=".json,application/json" hidden>
             </span>
           </header>
-          <ul id="wb-recent" class="wb-list"></ul>
-          <p id="wb-recent-empty" class="wb-empty" hidden>Nothing opened yet. Click Open… to choose a project folder, or paste a path or pull request URL above.</p>
+          <ul id="wb-recent" class="wb-list wb-items"></ul>
+          <p id="wb-none" class="wb-empty" role="status" hidden><span id="wb-none-text"></span> <button id="wb-none-all" type="button" class="wb-link">Show all projects</button></p>
+          <p id="wb-recent-empty" class="wb-empty" hidden>No projects yet. Click <b>Add projects…</b> to list every project in a folder, or <b>Open folder…</b> for a single one.</p>
+        </section>
+
+        <div class="wb-side">
+        <!-- Each one is a git worktree of a clone, not a project of its own. -->
+        <section id="wb-prs-panel" class="wb-panel" aria-labelledby="wb-prs-h" hidden>
+          <header class="wb-bar"><h2 id="wb-prs-h">Pull requests</h2><span id="wb-prs-n" class="wb-faint"></span></header>
+          <ul id="wb-prs" class="wb-list wb-items"></ul>
         </section>
 
         <!-- Filled from the brew and docker commands (workbenchservices.js). -->
         <section class="wb-panel" aria-labelledby="wb-services-h">
-          <header class="panel-head">
-            <span id="wb-services-h">Services</span>
-            <span class="panel-actions"><button id="wb-services-refresh" type="button" class="wb-link">Refresh</button></span>
+          <header class="wb-bar">
+            <h2 id="wb-services-h">Services</h2>
+            <button id="wb-services-refresh" type="button" class="wb-link wb-sort">Refresh</button>
           </header>
           <p id="wb-services-msg" class="wb-msg" role="status" hidden></p>
           <ul id="wb-services" class="wb-list"></ul>
@@ -91,6 +98,7 @@
             <pre id="wb-services-log" tabindex="0"></pre>
           </div>
         </section>
+        </div>
         </div>
 
         <!-- Hidden until a folder is to be picked; the Mac app uses its own picker. -->

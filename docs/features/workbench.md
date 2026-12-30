@@ -16,17 +16,42 @@ Javelin opens on your project list, with the tabs you had open last time. It loo
 
 ## Project list
 
-**Projects** lists the folders and pull requests you have opened or added, most recent first. Click a row to open it as a tab. `Cmd/Ctrl`-click opens it in a separate browser tab.
+**Projects** lists the folders you have opened or added. Pull requests have their own list beside it. Click a row to open it as a tab. `Cmd/Ctrl`-click opens it in a separate browser tab.
 
-Hover over a row for more:
+To find a project:
+
+- **Search**: start typing anywhere on the page. The search covers names and folders, and the best match comes first. `↑` and `↓` choose a row, `Enter` opens it and `Esc` clears the search. A folder path or a pull request link in the same box is opened instead.
+- **Filter**: **All**, **Running** (the app is running), **Open** (the workspace is open) or **Pinned**.
+- **Sort by**: **Last opened**, **Name** or **Folder**. Javelin remembers the choice. Pinned projects stay on top.
+
+Each row also has these buttons:
 
 | Button | Effect |
 | :--- | :--- |
 | ☆ / ★ | Pin to the top of the list, or unpin. Pinned projects are never dropped. |
 | ■ | Close the workspace and free its memory. Opening it again restarts it. |
-| ✕ | Close it and remove it from the list. Nothing is deleted from disk. |
+| ✕ | Close it and remove it from the list. Javelin asks first. Nothing is deleted from disk. |
 
-The list keeps 50 unpinned projects. A project that is starting or has failed says so on its row; hover over the label for the error.
+The list keeps 500 unpinned projects. A project that is starting or has failed says so on its row; hover over the label for the error.
+
+### Move the list to another computer
+
+**Export…** saves every project in one file, `javelin-projects.json`, with its folder, pin and run settings. **Import…** adds the projects in such a file to the list. You can also edit the file by hand:
+
+```json
+{
+  "javelinProjects": 1,
+  "projects": [
+    { "path": "~/work/order-api", "pinned": true, "command": "./gradlew bootRun", "stop": "", "port": 8080 }
+  ]
+}
+```
+
+- Only `path` is required. It starts with `~/` or is a full path, so projects must be in the same place under your home folder on both computers.
+- Javelin names the folders it cannot find and skips them.
+- For a project that is already listed, run settings in the file replace yours.
+- Pull requests are not exported.
+- Importing starts nothing. Commands are stored as you typed them, so check the file for passwords before you share it, and import only files you trust.
 
 ## Project tabs
 
@@ -128,11 +153,12 @@ If a pull request cannot be opened, the page explains why and leaves it off the 
 
 | Shortcut | Where | Action |
 | :--- | :--- | :--- |
-| `/` | Project list | Go to the path box |
-| `Tab` | Path box | Complete the highlighted folder |
-| `↑` / `↓` | Path box | Choose a folder |
-| `Enter` | Path box | Open the path, URL or highlighted folder |
-| `Esc` | Path box, theme list | Close the list; a previewed theme is undone |
+| `/`, `Cmd/Ctrl+F` | Project list | Go to the search box |
+| `↑` / `↓`, `Enter` | Search box | Choose a project, and open it |
+| `Tab` | Search box, with a path | Complete the highlighted folder |
+| `↑` / `↓` | Search box, with a path | Choose a folder |
+| `Enter` | Search box, with a path | Open the path, URL or highlighted folder |
+| `Esc` | Search box, theme list | Clear the search or close the list; a previewed theme is undone |
 | `Cmd/Ctrl+Click` | Project row | Open in a separate browser tab |
 | `Cmd/Ctrl+Alt+]` / `[` | Anywhere | Next or previous tab |
 | `Cmd+W` | Mac app | Close the tab |

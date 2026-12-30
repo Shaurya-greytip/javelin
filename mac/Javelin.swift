@@ -21,6 +21,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         config.userContentController.addUserScript(WKUserScript(source: "document.documentElement.classList.add('px0-desktop')", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController.add(self, name: "drag")
         config.userContentController.add(self, name: "pick")
+        config.userContentController.add(self, name: "save")
         web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -129,6 +130,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
         guard m.frameInfo.isMainFrame else { return }
         if m.name == "pick" { return pick(m.body as? String ?? "open") }
+        if m.name == "save" { return save(m.body as? [String: String] ?? [:]) }
         // The message comes some time after the click, so NSApp.currentEvent may
         // be anything by now, and asking a non-mouse event for its clicks aborts.
         guard let e = mouseDown else { return }
@@ -156,6 +158,26 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         a.accessoryView = field
         a.addButton(withTitle: "OK"); a.addButton(withTitle: "Cancel")
         a.beginSheetModal(for: window) { r in completionHandler(r == .alertFirstButtonReturn ? field.stringValue : nil) }
+    }
+
+    // MARK: files the page asks for
+
+    func webView(_ v: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame f: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        guard window.attachedSheet == nil else { return completionHandler(nil) }
+        let p = NSOpenPanel()
+        p.allowsMultipleSelection = parameters.allowsMultipleSelection
+        p.canChooseDirectories = parameters.allowsDirectories
+        p.beginSheetModal(for: window) { r in completionHandler(r == .OK ? p.urls : nil) }
+    }
+    func save(_ file: [String: String]) {
+        guard let text = file["text"], window.attachedSheet == nil else { return }
+        let p = NSSavePanel()
+        p.nameFieldStringValue = file["name"] ?? "javelin.json"
+        p.message = "Run commands are saved as you typed them. Check for passwords before you share the file."
+        p.beginSheetModal(for: window) { r in
+            guard r == .OK, let url = p.url else { return }
+            do { try text.write(to: url, atomically: true, encoding: .utf8) } catch { NSAlert(error: error).runModal() }
+        }
     }
 
     // MARK: picking a folder

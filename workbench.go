@@ -52,7 +52,7 @@ const (
 	wbPRTimeout      = 10 * time.Minute    // the same for a PR, where the server may need long to prepare a download
 	wbIdleAfter      = 30 * time.Minute    // stop a child nobody has had open for this long
 	wbStopGrace      = 5 * time.Second     // how long a child gets to clean up before it is killed
-	wbMaxRecent      = 50                  // unpinned entries kept in workbench.json
+	wbMaxRecent      = 500                 // unpinned entries kept in workbench.json
 	wbMaxBrowse      = 5000                // directory entries listed by the folder browser
 	wbLogLines       = 20                  // child output lines kept for error reports
 	wbPingTimeout    = 400 * time.Millisecond
@@ -398,6 +398,8 @@ func (wb *workbench) routes() {
 	wb.mux.HandleFunc(wb.route("/api/wb/pin"), wb.handlePin)
 	wb.mux.HandleFunc(wb.route("/api/wb/remove"), wb.handleRemove)
 	wb.mux.HandleFunc(wb.route("/api/wb/add"), wb.handleAdd)
+	wb.mux.HandleFunc(wb.route("/api/wb/export"), wb.handleExport)
+	wb.mux.HandleFunc(wb.route("/api/wb/import"), wb.handleImport)
 	wb.mux.HandleFunc(wb.route("/api/wb/git"), wb.handleGit)
 	wb.mux.HandleFunc(wb.route("/api/wb/services"), wb.handleServices)
 	wb.mux.HandleFunc(wb.route("/api/wb/services/action"), wb.handleServiceAction)

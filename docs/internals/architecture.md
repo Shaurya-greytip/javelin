@@ -186,6 +186,7 @@ The workbench ([`workbench.go`](../../workbench.go)) is a separate server with i
 | `/api/wb/browse`, `/api/wb/complete` | `GET` | List folders; complete a typed path |
 | `/api/wb/open`, `/api/wb/stop` | `POST` | Open or close a workspace |
 | `/api/wb/add`, `/api/wb/pin`, `/api/wb/remove` | `POST` | Change the project list |
+| `/api/wb/export`, `/api/wb/import` | `GET`, `POST` | The project list as one file |
 | `/api/wb/git` | `POST` | Start Twig for a project |
 | `/api/wb/app/start`, `/api/wb/app/stop` | `POST` | Start or stop a project's app |
 | `/api/wb/app/log` | `GET` | New lines of an app's log |
