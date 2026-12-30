@@ -101,7 +101,7 @@ Nothing about services is stored or configured. `/api/wb/services` runs `brew se
 `Javelin.app` is a Swift window around the system's `WKWebView`. It starts the bundled `javelin -desktop` and loads the address that it prints as `javelin-ready <url>`.
 
 - `-desktop` asks for port 7717 first. Web storage is kept per address, so a fixed port is how the saved tabs are found again.
-- Apps opened from Finder get a bare environment, so `useLoginPath` reads `PATH` and `JAVA_HOME` from the login shell.
+- Apps opened from Finder get a bare environment, so `refreshEnv` runs your login shell with its startup files and takes its environment. This happens at launch, which waits at most 4 seconds for it, and again on every **Start** of an app.
 - Javelin exits when its stdin closes, which also covers the app crashing.
 - The app's end of its output closes at the same moment. `surviveClosedOutput` keeps the next write from killing it before it has stopped the running apps and workspaces.
 - `make app` signs the app for this Mac only. It is not notarized.

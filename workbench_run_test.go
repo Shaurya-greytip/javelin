@@ -106,15 +106,15 @@ func TestRunCommand(t *testing.T) {
 	app := "@SpringBootApplication\nclass A {}\n"
 	mvn := writeTree(t, map[string]string{"pom.xml": "", "mvnw": "", "mvnw.cmd": "", "src/main/java/A.java": app})
 	os.Chmod(filepath.Join(mvn, "mvnw"), 0o755)
-	cmd, err := runCommand(mvn)
+	cmd, err := runCommand(mvn, os.Environ())
 	if err != nil || !strings.HasPrefix(filepath.Base(cmd.Path), "mvnw") || cmd.Args[len(cmd.Args)-1] != "spring-boot:run" {
 		t.Errorf("maven: %v, %v", cmd, err)
 	}
 	two := writeTree(t, map[string]string{"a/pom.xml": "", "a/src/main/java/A.java": app, "b/pom.xml": "", "b/src/main/java/B.java": app})
-	if _, err := runCommand(two); err == nil || !strings.Contains(err.Error(), "a, b") {
+	if _, err := runCommand(two, os.Environ()); err == nil || !strings.Contains(err.Error(), "a, b") {
 		t.Errorf("two apps: %v", err)
 	}
-	if _, err := runCommand(t.TempDir()); err == nil {
+	if _, err := runCommand(t.TempDir(), os.Environ()); err == nil {
 		t.Error("an empty folder should have nothing to run")
 	}
 }

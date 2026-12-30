@@ -274,7 +274,7 @@ func TestSuggestRuns(t *testing.T) {
 func TestSbtProject(t *testing.T) {
 	root := writeTree(t, map[string]string{"build.sbt": "", "sbt": "#!/bin/sh\n"})
 	os.Chmod(filepath.Join(root, "sbt"), 0o755)
-	cmd, err := runCommand(root)
+	cmd, err := runCommand(root, os.Environ())
 	if err != nil || !reflect.DeepEqual(cmd.Args, []string{filepath.Join(root, "sbt"), "run"}) {
 		t.Fatalf("%v %v", cmd, err)
 	}

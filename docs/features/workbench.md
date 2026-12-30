@@ -79,7 +79,8 @@ If Javelin cannot tell whether the app is still running, it says so.
 
 - Maven and Gradle projects need their own wrapper, or the tool on your `PATH`.
 - For Spring Boot, Javelin picks the JDK. Gradle gets the newest installed one its version supports. Maven gets the oldest one that is new enough for the project. Your own commands and sbt use your `JAVA_HOME`.
-- Apps inherit Javelin's environment. For example, `SPRING_PROFILES_ACTIVE=dev javelin` applies to all of them.
+- In the Mac app, every **Start** loads your shell's startup files first, such as `~/.zshrc`, or `~/.bash_profile` and `~/.bashrc` if your login shell is bash. Apps get the same `PATH` and variables as in a new terminal, including tools from SDKMAN, nvm or conda.
+- When you start Javelin from a terminal, apps inherit that terminal's environment. For example, `SPRING_PROFILES_ACTIVE=dev javelin` applies to all of them.
 - If a project contains several applications, give the command for one, or add its folder as a project.
 - If an app fails to start, its row gives the reason and **Log** has the rest.
 - Quitting Javelin stops every app it started. The exception is an app that a script handed over completely and that has no stop command.

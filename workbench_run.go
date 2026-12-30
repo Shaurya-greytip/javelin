@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -89,6 +90,8 @@ func canRun(it wbItem) *bool {
 func (app *wbApp) active() bool { return app.state == "starting" || app.state == "running" }
 
 func (a *wbApps) start(it wbItem) error {
+	// Before the lock: a shell profile can take seconds to load.
+	env, envErr := refreshEnv()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.closed {
@@ -98,6 +101,9 @@ func (a *wbApps) start(it wbItem) error {
 		return nil
 	}
 	app := &wbApp{state: "starting", started: time.Now(), done: make(chan struct{})}
+	if envErr != nil {
+		app.add("Javelin: " + envErr.Error() + ". Tools set up there may not be found.")
+	}
 	if it.Run != nil {
 		app.set = *it.Run
 	}
@@ -109,8 +115,8 @@ func (a *wbApps) start(it wbItem) error {
 		app.custom = true
 		app.slow = sbtCommand.MatchString(app.set.Command)
 		app.cmd = shellCommand(app.set.Command)
-		app.cmd.Dir, app.cmd.Env = it.Path, os.Environ()
-	} else if app.cmd, err = runCommand(it.Path); err != nil {
+		app.cmd.Dir, app.cmd.Env = it.Path, env
+	} else if app.cmd, err = runCommand(it.Path, env); err != nil {
 		return err
 	} else {
 		app.slow = filepath.Base(app.cmd.Path) == "sbt"
@@ -204,8 +210,8 @@ type errNoCommand string
 func (e errNoCommand) Error() string { return string(e) }
 
 // runCommand works out how to start the Spring Boot app in root, or the sbt
-// project there.
-func runCommand(root string) (*exec.Cmd, error) {
+// project there, in the environment env.
+func runCommand(root string, env []string) (*exec.Cmd, error) {
 	mods := bootModules(root)
 	switch {
 	case len(mods) == 0 && exists(root, "build.sbt"):
@@ -214,7 +220,7 @@ func runCommand(root string) (*exec.Cmd, error) {
 			return nil, err
 		}
 		cmd := exec.Command(tool, "run")
-		cmd.Dir, cmd.Env = root, os.Environ()
+		cmd.Dir, cmd.Env = root, env
 		return cmd, nil
 	case len(mods) == 0:
 		return nil, errNoCommand("Javelin does not know how to run this project. Give the command you would type in a terminal.")
@@ -248,7 +254,7 @@ func runCommand(root string) (*exec.Cmd, error) {
 		java = gradleJDK(top, jdks)
 	}
 	cmd.Dir = root
-	cmd.Env = os.Environ()
+	cmd.Env = slices.Clip(env)
 	if java != "" {
 		cmd.Env = append(cmd.Env, "JAVA_HOME="+java)
 	}

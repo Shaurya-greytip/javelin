@@ -410,7 +410,7 @@ func (wb *workbench) handleAppSettings(w http.ResponseWriter, r *http.Request) {
 			set = *it.Run
 		}
 		auto := ""
-		if cmd, err := runCommand(it.Path); err == nil {
+		if cmd, err := runCommand(it.Path, os.Environ()); err == nil {
 			auto = strings.ReplaceAll(strings.Join(cmd.Args, " "), it.Path+string(filepath.Separator), "./")
 		}
 		writeJSON(w, map[string]any{"title": it.Title, "path": tildePath(it.Path), "run": set, "auto": auto, "suggestions": suggestRuns(it.Path)})
