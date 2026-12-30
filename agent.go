@@ -241,13 +241,9 @@ func (m *agentManager) Detect() []agentHarness {
 	for _, h := range detected {
 		var models []string
 		if h.Installed && h.Name == selected {
-			if list, err := harness.DiscoverModels(context.Background(), h.Name); err == nil {
+			if list, err := discoverModels(context.Background(), h.Name); err == nil {
 				models = list
 			}
-		}
-		curModel := h.Model
-		if curModel == "" && len(models) > 0 {
-			curModel = models[0]
 		}
 		out = append(out, agentHarness{
 			Name:      h.Name,
@@ -255,7 +251,7 @@ func (m *agentManager) Detect() []agentHarness {
 			Installed: h.Installed,
 			Path:      h.Path,
 			Models:    models,
-			Model:     curModel,
+			Model:     h.Model, // empty: the agent's own default
 		})
 	}
 	return out
@@ -327,6 +323,15 @@ func (m *agentManager) Pinned() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.pinned
+}
+
+// forgetModel goes back to the agent's own default model; Select saves that.
+func (m *agentManager) forgetModel(name string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.pinned {
+		delete(m.models, name)
+	}
 }
 
 // Select remembers a harness for this workspace and every later run. Passing an
@@ -858,6 +863,9 @@ func (s *Server) handleAgentSelect(w http.ResponseWriter, r *http.Request) {
 	}
 	name := r.URL.Query().Get("name")
 	model := r.URL.Query().Get("model")
+	if r.URL.Query().Get("defaultModel") != "" {
+		s.agent.forgetModel(name)
+	}
 	if err := s.agent.Select(name, model); err != nil {
 		code := 400
 		if errors.Is(err, errAgentBusy) {

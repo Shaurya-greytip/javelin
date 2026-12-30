@@ -56,6 +56,15 @@ let activeBatchTargets = null;
 const installed = () => (S.meta?.agents || []).filter(h => h.installed);
 const chosen = () => (S.meta && S.meta.agent) || '';
 const chosenModel = () => (S.meta && S.meta.agentModel) || '';
+
+// The models to choose from. Default leaves it to the agent; a model typed by
+// hand is listed too.
+export function modelOptionsHtml(models, current) {
+  const all = current && !models.includes(current) ? [current, ...models] : models;
+  return '<option value="">Default model</option>' + all.map(m =>
+    `<option value="${esc(m)}"${m === current ? ' selected' : ''}>${esc(m)}</option>`).join('');
+}
+
 const targetRef = ({ path, l1, l2 }) => path + ':' + (l1 === l2 ? l1 : l1 + '-' + l2);
 const rangesOverlap = (a, b) => a.path === b.path && a.l1 <= b.l2 && b.l1 <= a.l2;
 
@@ -117,16 +126,9 @@ function updateSessionMeta(session) {
 
   // Populate model select for the currently selected harness
   const activeH = ready.find(h => h.name === (session.harnessSelect.value || currentHarness)) || ready[0];
-  session.modelSelect.innerHTML = '';
   const models = activeH?.models || [];
-  if (models.length > 0) {
-    for (const m of models) {
-      const opt = document.createElement('option');
-      opt.value = m;
-      opt.textContent = m;
-      if (m === currentModel) opt.selected = true;
-      session.modelSelect.appendChild(opt);
-    }
+  session.modelSelect.innerHTML = modelOptionsHtml(models, currentModel);
+  if (models.length || currentModel) {
     session.modelSelect.hidden = false;
     session.modelSelect.disabled = isBusy;
     session.modelSelect.title = 'Model for ' + activeH.name;
@@ -141,7 +143,7 @@ export async function loadAgentAsync() {
     const j = await api('/api/agent/harnesses');
     S.meta.agents = j.harnesses || [];
     S.meta.agent = j.selected || S.meta.agent || '';
-    S.meta.agentModel = j.model || S.meta.agentModel || '';
+    S.meta.agentModel = j.model || '';
     S.meta.agentPinned = !!j.pinned;
     applyAgentMeta();
   } catch {}
@@ -177,16 +179,9 @@ function syncBatchMeta() {
   batchHarness.title = S.meta && S.meta.agentPinned ? 'Fixed for this run by -agent' : 'Change the coding harness';
 
   const activeH = ready.find(h => h.name === (batchHarness.value || currentHarness)) || ready[0];
-  batchModel.innerHTML = '';
   const models = activeH?.models || [];
-  if (models.length > 0) {
-    for (const m of models) {
-      const opt = document.createElement('option');
-      opt.value = m;
-      opt.textContent = m;
-      if (m === currentModel) opt.selected = true;
-      batchModel.appendChild(opt);
-    }
+  batchModel.innerHTML = modelOptionsHtml(models, currentModel);
+  if (models.length || currentModel) {
     batchModel.hidden = false;
     batchModel.disabled = isBusy;
     batchModel.title = 'Model for ' + activeH.name;
@@ -227,16 +222,9 @@ function syncGitPanelHarnessMeta() {
   gitHarness.title = S.meta && S.meta.agentPinned ? 'Fixed for this run by -agent' : 'Change the coding harness';
 
   const activeH = ready.find(h => h.name === (gitHarness.value || currentHarness)) || ready[0];
-  gitModel.innerHTML = '';
   const models = activeH?.models || [];
-  if (models.length > 0) {
-    for (const m of models) {
-      const opt = document.createElement('option');
-      opt.value = m;
-      opt.textContent = m;
-      if (m === currentModel) opt.selected = true;
-      gitModel.appendChild(opt);
-    }
+  gitModel.innerHTML = modelOptionsHtml(models, currentModel);
+  if (models.length || currentModel) {
     gitModel.hidden = false;
     gitModel.title = 'Model for ' + activeH.name;
   } else {
@@ -661,12 +649,7 @@ function optionsHtml(ready, settingsPath) {
     if (isSelected && h.models && h.models.length > 0) {
       html += '<div class="agent-model-row">' +
         '<span class="agent-model-label">Model:</span>' +
-        '<select class="agent-model-select" data-harness="' + esc(h.name) + '">';
-      for (const m of h.models) {
-        const sel = m === (h.model || chosenModel()) ? ' selected' : '';
-        html += '<option value="' + esc(m) + '"' + sel + '>' + esc(m) + '</option>';
-      }
-      html += '</select></div>';
+        '<select class="agent-model-select" data-harness="' + esc(h.name) + '">' + modelOptionsHtml(h.models, chosenModel()) + '</select></div>';
     }
     html += '</div>';
   }
@@ -678,15 +661,17 @@ async function pick(session, name) {
   if (await selectAgent(name, msg => showErr(session, msg))) showCompose(session);
 }
 
-// Makes name the harness for every later edit. Returns whether it took.
+// Makes name the harness for every later edit. Without a model it keeps the one
+// used with it before; '' is the agent's own default. Returns whether it took.
 export async function selectAgent(name, model, onError) {
   if (typeof model === 'function') {
     onError = model;
-    model = '';
+    model = undefined;
   }
   try {
     const params = { name };
     if (model) params.model = model;
+    else if (model === '') params.defaultModel = 1; // an empty value would not be sent
     const j = await apiPost('/api/agent/select', params);
     S.meta.agent = j.selected || '';
     S.meta.agentModel = j.model || '';

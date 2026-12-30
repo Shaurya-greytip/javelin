@@ -7,13 +7,16 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -59,6 +62,64 @@ func grokArgs(model string) []string {
 		args = append(args, "--model", model)
 	}
 	return append(args, "-p", harness.Placeholder)
+}
+
+var (
+	grokModelsMu   sync.Mutex
+	grokModelsList []string // kept once known: asking takes seconds
+	modelID        = regexp.MustCompile(`^[A-Za-z][\w./:\[\]-]*$`)
+)
+
+// discoverModels lists the models an installed agent offers. The harness
+// package does not know Grok Build under its new name.
+func discoverModels(ctx context.Context, name string) ([]string, error) {
+	if name != "grok" {
+		return harness.DiscoverModels(ctx, name)
+	}
+	grokModelsMu.Lock()
+	defer grokModelsMu.Unlock()
+	if grokModelsList != nil {
+		return slices.Clone(grokModelsList), nil
+	}
+	bin, ok := harness.LookPath("grok")
+	if !ok {
+		return nil, errors.New("grok is not installed")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, "models")
+	cmd.WaitDelay = time.Second // it may leave its daemon running
+	out, err := cmd.Output()
+	list := parseGrokModels(string(out))
+	if len(list) == 0 {
+		if err == nil {
+			err = errors.New("no models in the output of grok models")
+		}
+		return nil, err
+	}
+	grokModelsList = list
+	return slices.Clone(list), nil
+}
+
+// parseGrokModels finds the model names in a listing for people: one on a
+// line, perhaps with a bullet before it and a remark after it. Its layout is
+// not documented, so prose is told apart by its shape.
+func parseGrokModels(s string) []string {
+	var list []string
+	for _, line := range strings.Split(ansiCodes.ReplaceAllString(s, ""), "\n") {
+		line = strings.TrimSpace(line)
+		text := strings.TrimSpace(strings.TrimLeft(line, "-*•●○›>✓✔ \t"))
+		f := strings.Fields(text)
+		if len(f) == 0 || !modelID.MatchString(f[0]) || strings.HasSuffix(f[0], ":") || !strings.ContainsAny(f[0], "0123456789-/") {
+			continue
+		}
+		rest := strings.TrimPrefix(text, f[0])
+		remark := rest == "" || text != line || strings.HasPrefix(rest, "  ") || strings.HasPrefix(rest, "\t") || strings.HasPrefix(rest, " (") || strings.HasPrefix(rest, " - ")
+		if remark && !slices.Contains(list, f[0]) {
+			list = append(list, f[0])
+		}
+	}
+	return list
 }
 
 // useBundledClaude: the Claude desktop app carries its own Claude Code, so
@@ -140,15 +201,21 @@ func agentSetupRows(ctx context.Context) []agentSetupRow {
 	return rows
 }
 
+//go:embed agent_install.sh
+var agentInstallScript string
+
 // agentSetupScript installs p if it is missing, then signs in.
 func agentSetupScript(p *agentProduct, bin string) string {
 	var b strings.Builder
 	b.WriteString("#!/bin/bash\nclear\necho 'Setting up " + p.Label + " (" + p.By + ") for Javelin.'\necho\n")
 	b.WriteString("export PATH=\"$HOME/.local/bin:$PATH\"\n")
 	if bin == "" {
-		b.WriteString("set -o pipefail\nif ! " + p.install + "; then\n  echo\n  echo 'The installation failed. Nothing else was changed.'\n  exit 1\nfi\n")
+		b.WriteString("set -o pipefail\ndo_install() { " + p.install + "; }\n" + agentInstallScript)
+		b.WriteString("echo 'The download can be a few hundred MB, so this may take some minutes.'\necho\n")
+		b.WriteString("if ! install_with_progress; then\n  echo\n  echo 'The installation failed. Nothing else was changed.'\n  exit 1\nfi\n")
 		bin = p.Name
 	}
+	b.WriteString("echo 'Now sign in. Follow the steps below; your browser may open.'\necho\n")
 	b.WriteString("if " + shellQuote(bin) + " " + strings.Join(p.login, " ") + "; then\n")
 	b.WriteString("  echo\n  echo 'Done. Close this window and go back to Javelin.'\nelse\n  echo\n  echo 'Sign-in did not finish. Try again from the Agent menu in Javelin.'\nfi\n")
 	return b.String()

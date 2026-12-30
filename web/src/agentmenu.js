@@ -3,7 +3,7 @@
 import { $, esc, S, api, apiPost } from './state.js';
 import { copyToClipboard, showToast } from './ui.js';
 import { on } from './bus.js';
-import { selectAgent, loadAgentAsync } from './agent.js';
+import { selectAgent, loadAgentAsync, modelOptionsHtml } from './agent.js';
 
 const agentChip = $('#st-agent');
 const agentMenuEl = $('#agent-menu');
@@ -14,6 +14,7 @@ let agentAwaited = '';      // being set up in Terminal; chosen once it is ready
 let agentAwaitedAt = 0;
 let agentTimer = 0;
 let agentAsking = false;
+let modelTyping = false;    // the model's name is being typed in
 
 const agentReady = a => a.installed && a.signedIn !== false;
 
@@ -47,15 +48,24 @@ function agentRowHtml(a) {
     `<span class="lsp-server-meta">${meta}</span>${act}</div>`;
 }
 
+const OTHER = '\n'; // no model is called this
+
+function modelRowHtml(h) {
+  const label = `<span class="agent-model-label">Model for ${esc(AGENT_LABELS[h.name] || h.name)}</span>`;
+  if (modelTyping) {
+    return `<div class="agent-model-row">${label}<input class="agent-model-select" aria-label="Model name" placeholder="Name, then Enter" spellcheck="false" autocomplete="off"></div>`;
+  }
+  const models = h.models || [];
+  return `<div class="agent-model-row">${label}<select class="agent-model-select" aria-label="Model">` +
+    modelOptionsHtml(models, S.meta.agentModel) + `<option value="${OTHER}">Other…</option></select></div>` +
+    (models.length ? '' : '<div class="agent-menu-note">This agent did not list its models. Choose Other… to type a name.</div>');
+}
+
 function drawAgentMenu() {
   if (!agentMenuEl || agentMenuEl.hidden) return;
   const current = (S.meta?.agents || []).find(h => h.name === S.meta?.agent);
-  const models = current?.models || [];
-  agentMenuEl.innerHTML = '<div class="lsp-menu-head"><span>Coding Agent</span>' +
-    (models.length ? '<select class="agent-model-select" title="Model">' + models.map(m =>
-      `<option value="${esc(m)}"${m === (S.meta.agentModel || current.model) ? ' selected' : ''}>${esc(m)}</option>`).join('') + '</select>' : '') +
-    '</div><div class="lsp-server-list">' +
-    (agentRows ? agentRows.map(agentRowHtml).join('') : '<div class="lsp-empty-note">Looking for agents…</div>') + '</div>' +
+  agentMenuEl.innerHTML = '<div class="lsp-menu-head"><span>Coding Agent</span></div><div class="lsp-server-list">' +
+    (agentRows ? agentRows.map(agentRowHtml).join('') : '<div class="lsp-empty-note">Looking for agents…</div>') + '</div>' + (current ? modelRowHtml(current) : '') +
     '<div class="agent-menu-note">' + (S.meta?.agentPinned ? 'Fixed for this run by -agent.' :
       'Each agent has its own sign-in, so you can use a different account for each. The one in use can edit files in this project.') + '</div>';
   const r = agentChip.getBoundingClientRect();
@@ -81,8 +91,8 @@ async function refreshAgentRows() {
   } finally {
     agentAsking = false;
   }
-  // Never redraw under an open model list.
-  if (!agentMenuEl?.contains(document.activeElement) || document.activeElement?.tagName !== 'SELECT') drawAgentMenu();
+  // Never redraw under an open model list or a name being typed.
+  if (!agentMenuEl?.contains(document.activeElement) || !/SELECT|INPUT/.test(document.activeElement?.tagName || '')) drawAgentMenu();
 }
 
 async function useAgent(name) {
@@ -108,6 +118,7 @@ function openAgentMenu() {
 function closeAgentMenu() {
   if (!agentMenuEl || agentMenuEl.hidden) return;
   agentMenuEl.hidden = true;
+  modelTyping = false;
   if (!agentAwaited) clearInterval(agentTimer);
 }
 
@@ -138,8 +149,25 @@ export function initAgentMenu() {
   });
   agentMenuEl.addEventListener('change', async e => {
     const el = /** @type {HTMLSelectElement} */ (e.target);
+    if (el.tagName !== 'SELECT') return;
+    if (el.value === OTHER) {
+      modelTyping = true;
+      drawAgentMenu();
+      agentMenuEl.querySelector('input')?.focus();
+      return;
+    }
     await selectAgent(S.meta.agent, el.value, m => showToast('!', m));
     el.blur();
+  });
+  agentMenuEl.addEventListener('keydown', async e => {
+    const el = /** @type {HTMLInputElement} */ (e.target);
+    if (el.tagName !== 'INPUT') return;
+    e.stopPropagation(); // typing is not a shortcut
+    if (e.key !== 'Enter' && e.key !== 'Escape') return;
+    const name = el.value.trim();
+    modelTyping = false;
+    if (e.key === 'Enter' && name) await selectAgent(S.meta.agent, name, m => showToast('!', m));
+    drawAgentMenu();
   });
   addEventListener('click', e => {
     if (!(/** @type {HTMLElement|null} */ (e.target))?.closest('#st-agent')) closeAgentMenu();

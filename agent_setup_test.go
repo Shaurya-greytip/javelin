@@ -6,9 +6,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"px0/internal/settings"
 )
 
 func fakeProgram(t *testing.T, path, script string) {
@@ -114,5 +117,61 @@ func TestFromThisComputer(t *testing.T) {
 		if fromThisComputer(r) != c.want {
 			t.Errorf("%+v", c)
 		}
+	}
+}
+
+func TestParseGrokModels(t *testing.T) {
+	want := []string{"grok-4.7", "muse-ember-1.1"}
+	for _, s := range []string{
+		"grok-4.7\nmuse-ember-1.1\n",
+		"You are signed in as me@example.com.\n\nDefault model: grok-4.7\n\nAvailable models:\n  * grok-4.7 (default)\n  - muse-ember-1.1\n",
+		"\x1b[1mModels\x1b[0m\ngrok-4.7 - The newest\nmuse-ember-1.1 - Fast\nTip: use --model to choose one\n",
+		"ID              NAME\ngrok-4.7        Grok 4.7\nmuse-ember-1.1  Muse Ember 1.1\n",
+	} {
+		if got := parseGrokModels(s); !slices.Equal(got, want) {
+			t.Errorf("%q gave %q", s, got)
+		}
+	}
+	if got := parseGrokModels("Error: not signed in. Run grok login.\n"); got != nil {
+		t.Errorf("an error gave %q", got)
+	}
+}
+
+func TestChooseGrokModel(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script")
+	}
+	bin := t.TempDir()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("PATH", bin+":/usr/bin:/bin")
+	fakeProgram(t, filepath.Join(bin, "grok"), `[ "$1" = models ] && printf 'Available models:\n  * grok-4.7 (default)\n  * muse-ember-1.1\n'`)
+	t.Cleanup(func() { grokModelsList = nil })
+	grokModelsList = nil
+	m := &agentManager{models: map[string]string{}}
+	if err := m.Select("grok"); err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range m.Detect() {
+		if h.Name == "grok" && (len(h.Models) != 2 || h.Model != "") {
+			t.Fatalf("%+v", h)
+		}
+	}
+	if err := m.Select("grok", "muse-ember-1.1"); err != nil || settings.Read().Models["grok"] != "muse-ember-1.1" {
+		t.Fatal(err, settings.Read())
+	}
+	if _, args, _ := m.current(); !strings.Contains(strings.Join(args, " "), "--model muse-ember-1.1") {
+		t.Fatal(args)
+	}
+	s := agentServer(t, t.TempDir(), "grok")
+	s.agent = m
+	if code, j := agentPost(t, s, "/api/agent/select?name=grok"); code != 200 || j["model"] != "muse-ember-1.1" {
+		t.Fatal("choosing the agent again lost its model", j)
+	}
+	if code, j := agentPost(t, s, "/api/agent/select?name=grok&defaultModel=1"); code != 200 || j["model"] != "" || settings.Read().Models["grok"] != "" {
+		t.Fatal(j, settings.Read())
+	}
+	if _, args, _ := m.current(); strings.Contains(strings.Join(args, " "), "--model") {
+		t.Fatal("still has a model", args)
 	}
 }

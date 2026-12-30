@@ -22,14 +22,14 @@ Click **Agent** in the status bar of a project. The menu shows which agents are 
 | **Grok Build** | `grok` | The new name of Cursor, since November 2026. The older `cursor-agent` command also works if you have it. |
 | **Gemini** | `agy` | Google's Antigravity, which replaced Gemini CLI. |
 
-- **Set up** and **Sign in** open a Terminal window that runs the vendor's own installer, if needed, and then its sign-in. When you finish, Javelin starts using that agent. On Linux and Windows, the menu gives you the install command to copy instead.
+- **Set up** and **Sign in** open a Terminal window that runs the vendor's own installer, if needed, and then its sign-in. While it installs, the window shows the time and how much has arrived. When you finish, Javelin starts using that agent. On Linux and Windows, the menu gives you the install command to copy instead.
 - **Use** switches to an agent that is ready.
 - **Different accounts:** each agent keeps its own sign-in, so Gemini can use a different Google account from the rest of your computer.
 - **Grok Build** has no command to check its sign-in, so the menu says only that it is installed.
 
 Codex (`codex`) and OpenCode (`opencode`) also appear in the menu once they are installed. For any other tool, start Javelin from a terminal with a command template, such as `javelin -agent "mytool --prompt {prompt}"`.
 
-If an agent lists its models, you can pick one at the top of the menu. Otherwise it uses its own default. Agents run with permission to edit files in the project, and Grok Build and Antigravity also approve their own commands, so review the changes afterwards.
+**Model** in the menu lists the models the agent in use offers. **Default model** leaves the choice to the agent, and **Other…** lets you type a name. Each agent keeps its own choice. Agents run with permission to edit files in the project, and Grok Build and Antigravity also approve their own commands, so review the changes afterwards.
 
 ---
 
