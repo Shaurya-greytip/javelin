@@ -11,9 +11,11 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
     var origin = ""
     var quitting = false
     var titleWatch: NSKeyValueObservation?
+    var mouseDown: NSEvent? // the last left click in our window
 
     func applicationDidFinishLaunching(_ note: Notification) {
         buildMenu()
+        watchMouse()
         let config = WKWebViewConfiguration()
         // The page draws its tabs in the title bar and leaves room for the window buttons.
         config.userContentController.addUserScript(WKUserScript(source: "document.documentElement.classList.add('px0-desktop')", injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -127,8 +129,17 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
         guard m.frameInfo.isMainFrame else { return }
         if m.name == "pick" { return pick(m.body as? String ?? "open") }
-        guard let e = NSApp.currentEvent else { return }
-        if e.clickCount == 2 { window.performZoom(nil) } else { window.performDrag(with: e) }
+        // The message comes some time after the click, so NSApp.currentEvent may
+        // be anything by now, and asking a non-mouse event for its clicks aborts.
+        guard let e = mouseDown else { return }
+        mouseDown = nil
+        if e.clickCount == 2 { window.performZoom(nil) } else if NSEvent.pressedMouseButtons & 1 != 0 { window.performDrag(with: e) }
+    }
+    func watchMouse() {
+        NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] e in
+            if let self, e.window === self.window { self.mouseDown = e }
+            return e
+        }
     }
     func webView(_ v: WKWebView, runJavaScriptAlertPanelWithMessage m: String, initiatedByFrame f: WKFrameInfo, completionHandler: @escaping () -> Void) {
         let a = NSAlert(); a.messageText = m
