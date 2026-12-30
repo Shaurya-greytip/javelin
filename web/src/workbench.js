@@ -242,13 +242,15 @@ const appBusy = new Map(); // project id -> what its Start or Stop button says m
 
 // A redraw between press and release would lose the click, so it waits.
 let pressed = false, redraw = false;
-addEventListener('pointerdown', () => { pressed = true; }, true);
-for (const type of ['pointerup', 'pointercancel', 'blur']) {
-  addEventListener(type, () => {
-    pressed = false;
-    if (redraw) setTimeout(() => { if (redraw && !pressed) renderRecent(); }); // after the click itself
-  }, true);
-}
+const release = () => {
+  pressed = false;
+  if (redraw) setTimeout(() => { if (redraw && !pressed) renderRecent(); }); // after the click itself
+};
+// Menus of the system (a select's, or the right-click one) keep the release to
+// themselves, so those presses do not count, and a move with no button down ends any.
+addEventListener('pointerdown', e => { pressed = e.button === 0 && !e.ctrlKey && !(/** @type {Element} */ (e.target).closest?.('select')); }, true);
+addEventListener('pointermove', e => { if (pressed && !e.buttons) release(); }, true);
+for (const type of ['pointerup', 'pointercancel', 'blur']) addEventListener(type, release, true);
 
 const query = () => { const v = $('#wb-target').value; return looksLikePath(v) ? '' : v.trim(); };
 
