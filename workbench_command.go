@@ -279,8 +279,7 @@ func (a *wbApps) runStop(app *wbApp) error {
 	add("$ " + app.set.Stop)
 	ctx, cancel := context.WithTimeout(context.Background(), wbAppStopWait)
 	defer cancel()
-	cmd := shellCommand(app.set.Stop)
-	cmd.Dir, cmd.Env = app.cmd.Dir, app.cmd.Env
+	cmd := userCommand(app.set.Stop, app.cmd.Dir, app.cmd.Env)
 	out := &lineWriter{fn: add}
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.WaitDelay = 2 * time.Second

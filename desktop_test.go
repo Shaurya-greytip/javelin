@@ -108,3 +108,64 @@ func TestRefreshEnv(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// Commands that exist only inside the user's shell, as SDKMAN's sdk does.
+func TestCommandsUseTheUsersShell(t *testing.T) {
+	const rc = "alias hello='echo hi from an alias'\nsdk() { export JAVA_HOME=\"/jdks/$3\"; }\n"
+	for _, c := range []struct{ shell, rc string }{{"zsh", ".zshrc"}, {"zsh", ".zprofile"}, {"bash", ".bashrc"}, {"bash", ".bash_profile"}} {
+		t.Run(c.shell+c.rc, func(t *testing.T) {
+			profileHome(t, c.shell, c.rc, rc)
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "gradlew"), []byte("#!/bin/sh\necho \"java=$JAVA_HOME args=$*\"\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			run := func(line string) appRig {
+				r := appRig{t, &wbApps{byID: map[string]*wbApp{}}, wbItem{ID: "p", Kind: "dir", Path: dir, Run: &wbRun{Command: line}}}
+				if err := r.apps.start(r.it); err != nil {
+					t.Fatal(err)
+				}
+				return r
+			}
+
+			r := run("sdk use java 17.0.12-oracle && ./gradlew bootRun --args='--spring.profiles.active=dev'\nhello")
+			r.wait("stopped")
+			_, _, _, log := r.get()
+			for _, want := range []string{"java=/jdks/17.0.12-oracle args=bootRun --args=--spring.profiles.active=dev", "hi from an alias"} {
+				if !strings.Contains(log, want) {
+					t.Errorf("no %q in:\n%s", want, log)
+				}
+			}
+			if strings.Contains(log, "welcome") {
+				t.Errorf("the startup files' output is in the log:\n%s", log)
+			}
+
+			r = run("no-such-tool")
+			r.wait("failed")
+			if _, msg, _, _ := r.get(); !strings.Contains(msg, "no-such-tool") {
+				t.Errorf("failed with %q", msg)
+			}
+
+			// Stop ends the whole line, not only the program it is at.
+			r = run("sleep 20; touch went-on")
+			time.Sleep(700 * time.Millisecond)
+			if err := r.apps.stop("p"); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(200 * time.Millisecond)
+			if _, err := os.Stat(filepath.Join(dir, "went-on")); err == nil {
+				t.Error("the rest of the line ran after Stop")
+			}
+
+			// What a command leaves in the background outlives its shell.
+			r = run("(sleep 2; echo background is alive) &")
+			time.Sleep(1500 * time.Millisecond)
+			if s, msg, _, _ := r.get(); s != "starting" && s != "running" {
+				t.Errorf("%s: %s", s, msg)
+			}
+			r.wait("stopped")
+			if _, _, _, log := r.get(); !strings.Contains(log, "background is alive") {
+				t.Errorf("the background job was ended:\n%s", log)
+			}
+		})
+	}
+}

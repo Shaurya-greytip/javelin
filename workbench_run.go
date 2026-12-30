@@ -114,8 +114,12 @@ func (a *wbApps) start(it wbItem) error {
 	if app.set.Command != "" {
 		app.custom = true
 		app.slow = sbtCommand.MatchString(app.set.Command)
-		app.cmd = shellCommand(app.set.Command)
-		app.cmd.Dir, app.cmd.Env = it.Path, env
+		if envErr != nil { // loading the startup files again would fail again
+			app.cmd = shellCommand(app.set.Command)
+			app.cmd.Dir, app.cmd.Env = it.Path, env
+		} else {
+			app.cmd = userCommand(app.set.Command, it.Path, env)
+		}
 	} else if app.cmd, err = runCommand(it.Path, env); err != nil {
 		return err
 	} else {

@@ -114,6 +114,34 @@ func profileEnv(sh string, base []string) ([]string, error) {
 	return env, nil
 }
 
+// userCommand prepares a command line of the user's. In the Mac app it runs in
+// their own shell with its startup files, as in a new terminal, because some
+// commands only exist there: aliases, and functions such as SDKMAN's sdk.
+// Elsewhere, or for a shell with another syntax, it runs in /bin/sh with env.
+func userCommand(line, dir string, env []string) *exec.Cmd {
+	sh := os.Getenv("SHELL")
+	var flags, prelude string
+	switch filepath.Base(sh) {
+	case "zsh": // which ends its background jobs when it exits, if interactive
+		flags, prelude = "-ilc", "unsetopt hup check_jobs monitor"
+	case "bash": // which closes descriptors 3 and up in a login shell, so it is not one
+		flags, prelude = "-ic", `. /etc/profile
+for f in ~/.bash_profile ~/.bash_login ~/.profile; do [ -f "$f" ] && { . "$f"; break; }; done
+set +m`
+	}
+	if launchEnv == nil || flags == "" {
+		cmd := shellCommand(line)
+		cmd.Dir, cmd.Env = dir, env
+		return cmd
+	}
+	// What the startup files print is kept out of the log. Interactive shells
+	// ignore SIGTERM, which would let the rest of the line run after Stop.
+	script := prelude + "\ntrap 'exit 143' TERM\nexec >&3 2>&4 3>&- 4>&-\n" + line
+	cmd := exec.Command("/bin/sh", "-c", `exec 3>&1 4>&2 >/dev/null 2>&1; exec "$0" "$1" "$2"`, sh, flags, script)
+	cmd.Dir, cmd.Env = dir, launchEnv
+	return cmd
+}
+
 // followWindow tells the app where the workbench is, and stops px0 when the
 // app goes away, even by crashing: its end of stdin closes.
 func followWindow(u string, stop chan<- os.Signal) {
