@@ -1226,16 +1226,8 @@ func (s *Server) handleTree(w http.ResponseWriter, r *http.Request) {
 	dir := strings.Trim(r.URL.Query().Get("dir"), "/")
 	kids, ok := s.ix.Children(dir)
 	if !ok && !s.ix.Ready() {
-		// If indexing is still in flight, wait up to 300ms for this directory to be scanned
-		for i := 0; i < 30; i++ {
-			time.Sleep(10 * time.Millisecond)
-			if kids, ok = s.ix.Children(dir); ok {
-				break
-			}
-			if s.ix.Ready() {
-				kids, ok = s.ix.Children(dir)
-				break
-			}
+		if kids, ok = s.ix.ListEarly(dir); !ok {
+			kids, ok = s.ix.Children(dir) // the build may have ended meanwhile
 		}
 	}
 	if !ok {

@@ -35,6 +35,11 @@ export function openTab(id, view) {
   activate(id);
 }
 
+// Said with every state request, so that the server keeps the workspaces of
+// tabs that are not on show, and with them what is not saved yet.
+const WINDOW = Math.random().toString(36).slice(2);
+export const openTabs = () => new URLSearchParams([['window', WINDOW], ...tabs.filter(t => frameOf(t.id, 'code')).map(t => ['open', t.id])]).toString();
+
 export const showProjects = () => activate('');
 
 function activate(id) {
@@ -44,7 +49,15 @@ function activate(id) {
   const t = tabs.find(x => x.id === active);
   $('#wb-app').hidden = !!t;
   document.title = t ? nameOf(t.id) + ' - Javelin' : 'Javelin';
-  for (const el of $('#wb-frames').children) /** @type {HTMLElement} */ (el).hidden = !t || el.dataset.id !== t.id || el.dataset.view !== t.view;
+  const turned = [];
+  for (const el of /** @type {HTMLCollectionOf<HTMLElement>} */ ($('#wb-frames').children)) {
+    const hide = !t || el.dataset.id !== t.id || el.dataset.view !== t.view;
+    if (hide !== el.hidden) turned.push(el);
+    el.hidden = hide;
+  }
+  // Hidden ones first: they free the connection that the one on show needs.
+  turned.sort((a, b) => Number(b.hidden) - Number(a.hidden));
+  for (const el of turned) if (el.dataset.view === 'code') try { /** @type {HTMLIFrameElement} */ (el).contentWindow.dispatchEvent(new Event('px0:shown')); } catch {}
   showLog(t && t.view === 'app' ? t.id : '');
   if (!t || t.view === 'app') return;
   if (!frameOf(t.id, t.view)) (t.view === 'git' ? loadGit : loadCode)(t.id);
@@ -106,7 +119,7 @@ export function closeTab(id) {
   document.querySelectorAll(`#wb-frames > [data-id="${CSS.escape(id)}"]`).forEach(el => el.remove());
   // Free its memory, unless another browser window still shows it. The app, if
   // it is running, keeps running.
-  setTimeout(() => { if (!tabs.some(t => t.id === id)) hooks.req('api/wb/stop', { id, idle: true }).catch(() => {}); }, 1000);
+  setTimeout(() => { if (!tabs.some(t => t.id === id)) hooks.req('api/wb/stop', { id, idle: true, window: WINDOW }).catch(() => {}); }, 1000);
   activate(active === id ? (tabs[i] || tabs[i - 1])?.id || '' : active);
 }
 
@@ -124,8 +137,11 @@ export function drawTabs() {
   if (html === drawn) return;
   drawn = html;
   const nav = $('#wb-tabs');
+  const at = nav.scrollLeft;
   nav.innerHTML = html;
+  nav.scrollLeft = at;
   nav.hidden = !tabs.length && !DESKTOP;
+  nav.querySelector('.wb-tab.on')?.scrollIntoView({ block: 'nearest', inline: 'center' });
 }
 
 /* ---------- the app view ---------- */

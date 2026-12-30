@@ -9,6 +9,11 @@ import { refreshUnpushed } from './unpushed.js';
 import { updateScopeCounts } from './prscope.js';
 import { onStream, openStream, closeStream, streamOpen, streamTrafficAt } from './stream.js';
 
+// The workbench keeps the projects of its other tabs in hidden frames. Those
+// still count as visible to the browser, and would each hold a connection until
+// none of the six is left for loading anything.
+const isOnShow = () => document.visibilityState === 'visible' && !(/** @type {HTMLElement|null} */ (window.frameElement)?.hidden);
+
 let reconnectTimer = null;
 let lastSig = '';
 let refreshing = null;
@@ -28,11 +33,11 @@ async function handleWake() {
 export function initGitStream() {
   onStream('git-status', handleGitStatus);
   onStream('metrics', updateMetricsDisplay);
-  connect();
+  if (isOnShow()) connect();
 
   // Instant refresh when user focuses the browser window
   window.addEventListener('focus', () => {
-    if (document.visibilityState === 'visible') {
+    if (isOnShow()) {
       const now = Date.now();
       // If the connection is closed, or if no SSE traffic has arrived for >5s, reconnect
       if (!streamOpen() || (now - streamTrafficAt() > 5000)) {
@@ -44,13 +49,15 @@ export function initGitStream() {
   });
 
   // Page Visibility API: pause streaming when tab is hidden, resume and refresh when visible
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') {
+  const onShown = () => {
+    if (!isOnShow()) {
       disconnect();
     } else {
       handleWake();
     }
-  });
+  };
+  document.addEventListener('visibilitychange', onShown);
+  addEventListener('px0:shown', onShown); // from workbenchtabs.js
 
   // Sleep/wake detection & connection watchdog:
   // When laptop lid closes, timers suspend. When reopened, the timer delta jumps significantly.
@@ -62,12 +69,14 @@ export function initGitStream() {
 
     // 1. Laptop lid closed/reopened or OS sleep: delta > 3000ms (expected ~1000ms)
     if (gap > 3000) {
-      handleWake();
+      // The others catch up when they are shown: all at once they would take
+      // every connection there is.
+      if (isOnShow()) handleWake();
       return;
     }
 
     // 2. Stream watchdog: if tab is visible and no SSE events arrived for >12s, reconnect
-    if (document.visibilityState === 'visible' && (now - streamTrafficAt() > 12000)) {
+    if (isOnShow() && (now - streamTrafficAt() > 12000)) {
       handleWake();
     }
   }, 1000);
@@ -99,7 +108,7 @@ function connect() {
   }
   try {
     openStream(() => {
-      if (document.visibilityState === 'visible') {
+      if (isOnShow()) {
         reconnectTimer = setTimeout(connect, 1500);
       }
     });

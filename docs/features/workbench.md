@@ -169,7 +169,7 @@ The bottom bar shows the version, how many workspaces are running, and their com
 
 ## Memory
 
-Each workspace is its own javelin process, with its own index and language servers. A workspace nobody has open is stopped after 30 minutes and restarts when you open it again. Quitting the workbench stops them all and removes their pull request checkouts.
+Each workspace is its own javelin process, with its own index and language servers. A workspace nobody has open is stopped after 30 minutes and restarts when you return to it. If macOS closes the page of the Mac app to free memory, the window loads it again with the same tabs; edits you had not saved are lost. A project whose tab is not on show stops watching for changes and catches up when you return to it. Close tabs you are done with to free the memory of their language servers. Quitting the workbench stops them all and removes their pull request checkouts.
 
 If a workbench is already running, a second `javelin` opens that one instead.
 

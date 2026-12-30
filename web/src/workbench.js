@@ -6,7 +6,7 @@
 import { $, esc } from './state.js';
 import { listThemes, currentTheme, setTheme, getStoredTheme, chooseThemePreference } from './theme.js';
 import { showMetrics, initMetricsMenu } from './metricsview.js';
-import { openTab, showProjects, syncTabs, initWorkbenchTabs } from './workbenchtabs.js';
+import { openTab, showProjects, syncTabs, initWorkbenchTabs, openTabs } from './workbenchtabs.js';
 import { initRunSettings, openRunSettings } from './workbenchrun.js';
 import { initServices, tickServices } from './workbenchservices.js';
 import { SORTS, FILTERS, arrange, looksLikePath, marks, titleOf } from './projectlist.js';
@@ -320,7 +320,7 @@ function renderRecent() {
 
 async function refresh() {
   try {
-    state = await req('api/wb/state');
+    state = await req('api/wb/state?' + openTabs());
   } catch (e) {
     msg(e.message);
     return;

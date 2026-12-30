@@ -345,6 +345,42 @@ func TestWorkbenchRunsChildThroughProxy(t *testing.T) {
 	if state != "stopped" {
 		t.Fatalf("after stop: %s", state)
 	}
+
+	// Stopped by the user, it stays stopped; stopped for being idle, it starts
+	// again for the pages that still show it.
+	get := func() int {
+		resp, err := http.Get(srv.URL + "/base/w/" + id + "/api/meta")
+		if err != nil {
+			t.Error(err)
+			return 0
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if code := get(); code != http.StatusServiceUnavailable {
+		t.Fatalf("stopped by the user: %d", code)
+	}
+	post("/base/api/wb/open", `{"id":"`+id+`"}`)
+	it, _ := wb.store.Get(id)
+	for wb.start(it, false); get() != http.StatusOK; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline.Add(30 * time.Second)) {
+			t.Fatal("did not start again")
+		}
+	}
+	wb.rest(id)
+	codes := make(chan int, 5)
+	for range cap(codes) {
+		go func() { codes <- get() }()
+	}
+	for range cap(codes) {
+		if code := <-codes; code != http.StatusOK {
+			t.Fatalf("after idling: %d", code)
+		}
+	}
+	post("/base/api/wb/stop", `{"id":"`+id+`"}`)
+	if code := get(); code != http.StatusServiceUnavailable {
+		t.Fatalf("stopped after waking: %d", code)
+	}
 }
 
 // A target that fails on its first open leaves the list; the holding page

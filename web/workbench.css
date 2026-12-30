@@ -275,3 +275,8 @@ body.wb { display: flex; flex-direction: column; height: 100vh; }
 /* Little room: the name and the search box matter more than the date. */
 @container (max-width: 560px) { .wb-items .wb-when { display: none; } }
 @media (max-width: 700px) { #wb-open { flex-wrap: wrap; } #wb-open .wb-search { flex-basis: 100%; } #wb-open > .wb-btn { flex: 1; min-height: 40px; } }
+/* With many projects open the tabs scroll and the view buttons stay in reach. */
+#wb-tabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+#wb-tabs::-webkit-scrollbar { display: none; }
+#wb-tabs > * { flex-shrink: 0; }
+.wb-views { position: sticky; right: 0; z-index: 1; padding-left: 8px; background: var(--bg2); }

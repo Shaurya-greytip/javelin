@@ -264,6 +264,12 @@ type wbChild struct {
 
 	active     int       // proxied requests in flight, open event streams included
 	lastActive time.Time // when the last proxied request finished
+	// openIn is when each workbench window last said that it has this one in a
+	// tab. A tab that is not on show has no request in flight.
+	openIn map[string]time.Time
+	// rested is set once it was stopped for being idle. Pages may still show it,
+	// so their next request starts it again (see wake).
+	rested bool
 
 	logMu sync.Mutex
 	log   []string
@@ -445,6 +451,9 @@ func (wb *workbench) start(it wbItem, forget bool) *wbChild {
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &wbChild{id: it.ID, title: itemTitle(it), state: "starting", done: make(chan struct{}),
 		ctx: ctx, cancel: cancel, lastActive: time.Now()}
+	if old := wb.children[it.ID]; old != nil {
+		c.rested = old.rested // other requests are waiting for it too
+	}
 	wb.children[it.ID] = c
 	if wb.closing {
 		c.state, c.err = "failed", "Javelin is shutting down"
@@ -591,7 +600,7 @@ waiting:
 			},
 		}
 		wb.mu.Lock()
-		c.addr, c.proxy, c.state = addr, proxy, "running"
+		c.addr, c.proxy, c.state, c.rested = addr, proxy, "running", false
 		wb.mu.Unlock()
 		go wb.learnTitle(c, it)
 	case err := <-exited:
@@ -676,6 +685,7 @@ func (wb *workbench) stop(id string) {
 	var cmd *exec.Cmd
 	if c != nil {
 		cmd = c.cmd
+		c.rested = false
 		c.cancel()
 	}
 	wb.mu.Unlock()
@@ -728,7 +738,49 @@ func (wb *workbench) reapIdle() {
 		wb.mu.Unlock()
 		for _, id := range idle {
 			ui.Status("info", "stopped idle workspace", id, 0, os.Stdout)
-			wb.stop(id)
+			wb.rest(id)
+		}
+	}
+}
+
+// rest stops an idle child until something asks for it again.
+func (wb *workbench) rest(id string) {
+	wb.stop(id)
+	wb.mu.Lock()
+	defer wb.mu.Unlock()
+	if c := wb.children[id]; c != nil && c.state == "stopped" {
+		c.rested = true
+	}
+}
+
+// wake starts a child that was stopped for being idle, and waits until it can
+// answer. It reports false when the child was not resting or did not start. A
+// window left alone for a while otherwise comes back to pages that cannot load
+// anything.
+func (wb *workbench) wake(ctx context.Context, id string) bool {
+	wb.mu.Lock()
+	c := wb.children[id]
+	resting := c != nil && c.rested
+	wb.mu.Unlock()
+	if !resting {
+		return false
+	}
+	it, ok := wb.store.Get(id)
+	if !ok {
+		return false
+	}
+	c = wb.start(it, false)
+	for {
+		wb.mu.Lock()
+		state := c.state
+		wb.mu.Unlock()
+		if state != "starting" {
+			return state == "running"
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(50 * time.Millisecond):
 		}
 	}
 }
@@ -813,10 +865,42 @@ func (wb *workbench) handleProgress(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]string{"state": state, "progress": progress})
 }
 
+// keepOpen notes the workspaces that a workbench window has in its tabs.
+func (wb *workbench) keepOpen(window string, ids []string) {
+	if window == "" {
+		return
+	}
+	now := time.Now()
+	wb.mu.Lock()
+	defer wb.mu.Unlock()
+	for _, id := range ids {
+		if c := wb.children[id]; c != nil {
+			c.lastActive = now
+			if c.openIn == nil {
+				c.openIn = map[string]time.Time{}
+			}
+			c.openIn[window] = now
+		}
+	}
+}
+
+// openElsewhere reports whether another window has it in a tab. Windows ask for
+// the state every two seconds. The caller holds wb.mu.
+func (c *wbChild) openElsewhere(window string) bool {
+	for w, at := range c.openIn {
+		if w != window && time.Since(at) < 10*time.Second {
+			return true
+		}
+	}
+	return false
+}
+
 func (wb *workbench) handleState(w http.ResponseWriter, r *http.Request) {
 	if !trustedGet(w, r) {
 		return
 	}
+	q := r.URL.Query()
+	wb.keepOpen(q.Get("window"), q["open"])
 	items := wb.store.Load().Items
 	views := make([]wbItemView, 0, len(items))
 	for _, it := range items {
@@ -1206,6 +1290,8 @@ func (wb *workbench) handleStop(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		ID   string `json:"id"`
 		Idle bool   `json:"idle"` // only if no page still has it open
+		// Window is the one that closed its tab.
+		Window string `json:"window"`
 	}
 	if readJSONBody(r, &body) != nil || body.ID == "" {
 		fail(w, http.StatusBadRequest, "id is required")
@@ -1214,7 +1300,7 @@ func (wb *workbench) handleStop(w http.ResponseWriter, r *http.Request) {
 	if body.Idle {
 		wb.mu.Lock()
 		c := wb.children[body.ID]
-		busy := c != nil && c.active > 0
+		busy := c != nil && (c.active > 0 || c.openElsewhere(body.Window))
 		wb.mu.Unlock()
 		if busy {
 			writeJSON(w, map[string]any{"ok": false})
@@ -1292,6 +1378,11 @@ func (wb *workbench) handleWorkspace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	isPage := r.URL.Path == wb.childBase(id) && r.Method == http.MethodGet
+	if !isPage { // the page itself shows how far the start is
+		wb.wake(r.Context(), id)
+	}
+
 	wb.mu.Lock()
 	c := wb.children[id]
 	var proxy *httputil.ReverseProxy
@@ -1311,7 +1402,6 @@ func (wb *workbench) handleWorkspace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	isPage := r.URL.Path == wb.childBase(id) && r.Method == http.MethodGet
 	if !isPage {
 		fail(w, http.StatusServiceUnavailable, "workspace is not running; reload the page to start it")
 		return

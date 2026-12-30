@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -240,6 +241,86 @@ func (ix *Index) underIgnoredLocked(dir string) bool {
 	return false
 }
 
+func joinRel(rel, name string) string {
+	if rel == "" {
+		return name
+	}
+	return rel + "/" + name
+}
+
+// classify sorts a directory's entries into tree nodes, files to index and the
+// names of the subdirectories to walk.
+func (ix *Index) classify(abs, rel string, ents []os.DirEntry, ig *ignore.IgnoreSet) (kids []Node, files []FileEntry, subdirs []string) {
+	kids = make([]Node, 0, len(ents))
+	files = make([]FileEntry, 0, len(ents))
+	for _, e := range ents {
+		name := e.Name()
+		childRel := joinRel(rel, name)
+		isDir := e.IsDir()
+		// Follow nothing through symlinks; cycles are not worth the risk.
+		if e.Type()&os.ModeSymlink != 0 {
+			continue
+		}
+		if ig.Match(childRel, isDir) || isDir && homeFolder(filepath.Join(abs, name), mediaFolders) {
+			// Listed so the tree can show it dimmed, but never walked or
+			// indexed, so search and quick open stay out of it.
+			if !(isDir && vcsDirs[name]) {
+				kids = append(kids, Node{Name: name, Path: childRel, Dir: isDir, Ignored: true})
+			}
+			continue
+		}
+		if isDir {
+			kids = append(kids, Node{Name: name, Path: childRel, Dir: true})
+			subdirs = append(subdirs, name)
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		kids = append(kids, Node{Name: name, Path: childRel, Size: info.Size()})
+		files = append(files, FileEntry{
+			Path: childRel, Name: name, Size: info.Size(),
+			Lower: toLowerIfNeeded(childRel), NameStart: len(childRel) - len(name),
+		})
+	}
+	sortNodes(kids)
+	return kids, files, subdirs
+}
+
+// ListEarly lists a directory from disk while the first build is still running,
+// so that a folder of a large workspace opens at once. Git marks come with the
+// finished index, when the page draws the tree again.
+func (ix *Index) ListEarly(dir string) ([]Node, bool) {
+	if dir == "" || strings.ContainsRune(dir, '\\') {
+		return nil, false
+	}
+	ig := ignore.New(nil).Child(ignore.ReadGitignore(ix.root, ""))
+	abs, rel := ix.root, ""
+	for _, seg := range strings.Split(dir, "/") {
+		if seg == "" || seg == "." || seg == ".." || vcsDirs[seg] {
+			return nil, false
+		}
+		abs, rel = filepath.Join(abs, seg), joinRel(rel, seg)
+		fi, err := os.Lstat(abs) // like the walk, never through a symlink
+		if err != nil || !fi.IsDir() {
+			return nil, false
+		}
+		if ig.Match(rel, true) || homeFolder(abs, mediaFolders) {
+			return ix.listIgnored(dir)
+		}
+		if extra := ignore.ReadGitignore(abs, rel); len(extra) > 0 {
+			ig = ig.Child(extra)
+		}
+	}
+	ents, err := os.ReadDir(abs)
+	if err != nil {
+		return nil, false
+	}
+	kids, _, _ := ix.classify(abs, rel, ents, ig)
+	return kids, true
+}
+
 // listIgnored reads the immediate entries of an ignored directory directly from disk on demand,
 // marking all child nodes as Ignored. This allows the file tree UI to expand ignored directories
 // without needing them to be walked or kept in the search index.
@@ -419,46 +500,7 @@ func (ix *Index) Build() {
 				ig = ig.Child(extra)
 			}
 		}
-		kids := make([]Node, 0, len(ents))
-		localFiles := make([]FileEntry, 0, len(ents))
-		var subdirs []struct {
-			abs, rel string
-		}
-		for _, e := range ents {
-			name := e.Name()
-			childRel := name
-			if rel != "" {
-				childRel = rel + "/" + name
-			}
-			isDir := e.IsDir()
-			// Follow nothing through symlinks; cycles are not worth the risk.
-			if e.Type()&os.ModeSymlink != 0 {
-				continue
-			}
-			if ig.Match(childRel, isDir) || isDir && homeFolder(filepath.Join(abs, name), mediaFolders) {
-				// Listed so the tree can show it dimmed, but never walked or
-				// indexed, so search and quick open stay out of it.
-				if !(isDir && vcsDirs[name]) {
-					kids = append(kids, Node{Name: name, Path: childRel, Dir: isDir, Ignored: true})
-				}
-				continue
-			}
-			if isDir {
-				kids = append(kids, Node{Name: name, Path: childRel, Dir: true})
-				subdirs = append(subdirs, struct{ abs, rel string }{filepath.Join(abs, name), childRel})
-				continue
-			}
-			info, err := e.Info()
-			if err != nil {
-				continue
-			}
-			kids = append(kids, Node{Name: name, Path: childRel, Size: info.Size()})
-			localFiles = append(localFiles, FileEntry{
-				Path: childRel, Name: name, Size: info.Size(),
-				Lower: toLowerIfNeeded(childRel), NameStart: len(childRel) - len(name),
-			})
-		}
-		sortNodes(kids)
+		kids, localFiles, subdirs := ix.classify(abs, rel, ents, ig)
 		mu.Lock()
 		children[rel] = kids
 		files = append(files, localFiles...)
@@ -477,23 +519,54 @@ func (ix *Index) Build() {
 			ix.mu.Unlock()
 		}
 
-		for _, sd := range subdirs {
+		for _, name := range subdirs {
+			sdAbs, sdRel := filepath.Join(abs, name), joinRel(rel, name)
 			wg.Add(1)
 			select {
 			case sem <- struct{}{}:
 				go func(a, r string, g *ignore.IgnoreSet) {
 					defer func() { <-sem }()
 					walk(a, r, g)
-				}(sd.abs, sd.rel, ig)
+				}(sdAbs, sdRel, ig)
 			default:
-				walk(sd.abs, sd.rel, ig) // pool saturated: recurse inline
+				walk(sdAbs, sdRel, ig) // pool saturated: recurse inline
 			}
 		}
 	}
 
+	// A large tree takes a while, and git status longer still, so on the first
+	// build quick open and search get what has been found so far.
+	first := !ix.Ready()
+	publish := func() {
+		mu.Lock()
+		found := files[:len(files):len(files)] // appends do not reach it
+		mu.Unlock()
+		ix.mu.Lock()
+		ix.files = found
+		ix.mu.Unlock()
+	}
+	walked := make(chan struct{})
 	wg.Add(1)
-	walk(ix.root, "", root)
-	wg.Wait()
+	go func() {
+		walk(ix.root, "", root)
+		wg.Wait()
+		close(walked)
+	}()
+	for done := false; !done; {
+		select {
+		case <-walked:
+			done = true
+		case <-time.After(300 * time.Millisecond):
+			if first {
+				publish()
+			}
+		}
+	}
+	files = slices.Clone(files) // sorted apart from what is already published
+	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
+	if first {
+		publish()
+	}
 
 	gr := <-gsCh
 	gs, staged, partial, yourStatuses := gr.gs, gr.staged, gr.partial, gr.yourStatuses
@@ -523,8 +596,6 @@ func (ix *Index) Build() {
 	}
 
 	injectDeletedNodes(children, gs, staged, partial, yourStatuses, dirtyDirs, yourDirtyDirs)
-
-	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
 
 	ix.mu.Lock()
 	ix.gitChanges = len(gitFiles)

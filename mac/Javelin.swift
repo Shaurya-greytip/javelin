@@ -9,6 +9,8 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
     let server = Process()
     let hold = Pipe() // px0 exits when this closes, even if we crash
     var origin = ""
+    var home: URL? // the page the window shows
+    var deaths: [Date] = [] // when the page's process was killed lately
     var quitting = false
     var titleWatch: NSKeyValueObservation?
     var mouseDown: NSEvent? // the last left click in our window
@@ -64,6 +66,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
                     guard let url = URL(string: String(line.dropFirst(ready.count))) else { continue }
                     DispatchQueue.main.async {
                         self.origin = "http://\(url.host ?? ""):\(url.port ?? 0)/"
+                        self.home = url
                         self.web.load(URLRequest(url: url))
                     }
                 }
@@ -109,6 +112,17 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
     }
 
     // MARK: the page
+
+    // macOS kills the page's process to get memory back, mostly while the window
+    // is left alone. Left to itself the web view reloads once and then stays
+    // blank. The page finds its tabs again.
+    func webViewWebContentProcessDidTerminate(_ v: WKWebView) {
+        guard let home, !quitting else { return }
+        let now = Date()
+        deaths = deaths.filter { now.timeIntervalSince($0) < 60 } + [now]
+        // One that dies again and again is not helped by loading it faster.
+        DispatchQueue.main.asyncAfter(deadline: .now() + (deaths.count > 3 ? 10 : 0)) { self.web.load(URLRequest(url: home)) }
+    }
 
     // The window shows px0 and nothing else; other links open in the browser.
     func webView(_ v: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
